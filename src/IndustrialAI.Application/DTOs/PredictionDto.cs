@@ -1,10 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace IndustrialAI.Application.DTOs;
 
-namespace IndustrialAI.Application.DTOs
+public class PredictionDto
 {
-    internal class PredictionDto
-    {
-    }
+    public bool EquipmentFailure { get; set; }
+
+    public double Probability { get; set; }
+
+    public double Confidence { get; set; }
+
+    public string Recommendation { get; set; } = string.Empty;
 }

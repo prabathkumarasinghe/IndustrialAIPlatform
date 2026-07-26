@@ -1,10 +1,12 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Text;
+﻿namespace IndustrialAI.Application.DTOs;
 
-namespace IndustrialAI.Application.DTOs
+public class EquipmentHealthDto
 {
-    internal class EquipmentHealthDto
-    {
-    }
+    public Guid MachineId { get; set; }
+
+    public double HealthScore { get; set; }
+
+    public string Status { get; set; } = string.Empty;
+
+    public DateTime LastUpdated { get; set; }
 }

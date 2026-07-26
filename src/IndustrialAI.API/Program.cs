@@ -1,4 +1,6 @@
 using IndustrialAI.API.Extensions;
+using IndustrialAI.API.Services;
+using IndustrialAI.API.Services.Interfaces;
 using IndustrialAI.Application;
 using IndustrialAI.Infrastructure;
 using IndustrialAI.Infrastructure.Persistence;
@@ -19,6 +21,11 @@ builder.Services.AddDbContext<IndustrialDbContext>(options =>
         builder.Configuration.GetConnectionString("DefaultConnection")));
 
 builder.Services.AddJwtAuthentication(builder.Configuration);
+
+builder.Services.AddHttpClient<IAIService, AIService>(client =>
+{
+    client.BaseAddress = new Uri("http://localhost:8000");
+});
 
 var app = builder.Build();
 
