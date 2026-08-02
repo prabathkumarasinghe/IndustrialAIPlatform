@@ -22,10 +22,10 @@ builder.Services.AddDbContext<IndustrialDbContext>(options =>
 
 builder.Services.AddJwtAuthentication(builder.Configuration);
 
-builder.Services.AddHttpClient<IAIService, AIService>(client =>
-{
-    client.BaseAddress = new Uri("http://localhost:8000");
-});
+//builder.Services.AddHttpClient<IAIService, AIService>(client =>
+//{
+//    client.BaseAddress = new Uri("http://localhost:8001");
+//});
 
 var app = builder.Build();
 

@@ -1,0 +1,119 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0" />
+
+    <title>
+        @ViewData["Title"] - IndustrialAI
+    </title>
+
+    <link rel="stylesheet"
+          href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+
+    <link rel="stylesheet"
+          href="~/css/site.css"
+          asp-append-version="true" />
+</head>
+
+<body>
+    <div class="application-shell">
+        <aside class="sidebar">
+            <a asp-controller="Home"
+               asp-action="Index"
+               class="brand">
+                <span class="brand-mark">IA</span>
+
+                <span class="brand-copy">
+                    <strong>IndustrialAI</strong>
+                    <small>Enterprise Platform</small>
+                </span>
+            </a>
+
+            <nav class="sidebar-nav">
+                <a asp-controller="Home"
+                   asp-action="Index"
+                   class="nav-item">
+                    Dashboard
+                </a>
+
+                <a asp-controller="Agent"
+                   asp-action="Index"
+                   class="nav-item">
+                    Agent Investigation
+                </a>
+
+                <a asp-controller="Machines"
+                   asp-action="Index"
+                   class="nav-item">
+                    Machines
+                </a>
+
+                <a asp-controller="Knowledge"
+                   asp-action="Index"
+                   class="nav-item">
+                    Knowledge Search
+                </a>
+
+                <a asp-controller="Maintenance"
+                   asp-action="Index"
+                   class="nav-item">
+                    Maintenance
+                </a>
+
+                <a asp-controller="Services"
+                   asp-action="Index"
+                   class="nav-item">
+                    Platform Services
+                </a>
+            </nav>
+
+            <div class="sidebar-footer">
+                <span class="service-indicator"></span>
+
+                <div>
+                    <strong>Platform connected</strong>
+                    <small>.NET, FastAPI and RAG</small>
+                </div>
+            </div>
+        </aside>
+
+        <div class="application-content">
+            <header class="top-header">
+                <div>
+                    <span class="environment-label">
+                        Development
+                    </span>
+                </div>
+
+                <div class="user-summary">
+                    <span class="user-avatar">PK</span>
+
+                    <div>
+                        <strong>Maintenance Engineer</strong>
+                        <small>Industrial Operations</small>
+                    </div>
+                </div>
+            </header>
+
+            <main class="page-content">
+                @RenderBody()
+            </main>
+        </div>
+    </div>
+
+    <script src="~/lib/jquery/dist/jquery.min.js"></script>
+
+    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+
+    <script src="~/js/site.js"
+            asp-append-version="true">
+    </script>
+
+    @await RenderSectionAsync(
+        "Scripts",
+        required: false)
+</body>
+</html>

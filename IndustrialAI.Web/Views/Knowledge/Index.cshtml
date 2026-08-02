@@ -1,0 +1,66 @@
+﻿@{
+    ViewData["Title"] = "Knowledge Search";
+}
+
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Enterprise RAG</p>
+        <h1>Knowledge Search</h1>
+        <p class="page-description">
+            Search equipment manuals, troubleshooting guidance,
+            maintenance procedures and safety documentation.
+        </p>
+    </div>
+</section>
+
+<article class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Shared Enterprise Knowledge Service</h2>
+            <p>
+                The Industrial AI Agent accesses this service through
+                SearchKnowledgeTool.
+            </p>
+        </div>
+    </div>
+
+    <div class="architecture-flow">
+        <div class="architecture-item">
+            <span class="architecture-number">1</span>
+            <div>
+                <strong>SearchKnowledgeTool</strong>
+                <small>Creates the equipment knowledge query</small>
+            </div>
+        </div>
+
+        <div class="architecture-line"></div>
+
+        <div class="architecture-item">
+            <span class="architecture-number">2</span>
+            <div>
+                <strong>Enterprise Copilot RAG API</strong>
+                <small>Executes retrieval</small>
+            </div>
+        </div>
+
+        <div class="architecture-line"></div>
+
+        <div class="architecture-item">
+            <span class="architecture-number">3</span>
+            <div>
+                <strong>Azure AI Search</strong>
+                <small>Returns relevant document chunks</small>
+            </div>
+        </div>
+
+        <div class="architecture-line"></div>
+
+        <div class="architecture-item">
+            <span class="architecture-number">4</span>
+            <div>
+                <strong>Azure Blob Storage</strong>
+                <small>Provides the source documents</small>
+            </div>
+        </div>
+    </div>
+</article>

@@ -1,0 +1,91 @@
+﻿@model IndustrialAI.Web.Models.DashboardViewModel
+
+@{
+    ViewData["Title"] = "Dashboard";
+}
+
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Operations overview</p>
+        <h1>Industrial AI Dashboard</h1>
+        <p class="page-description">
+            Monitor equipment health, open alerts, maintenance demand,
+            AI predictions and agent investigations.
+        </p>
+    </div>
+</section>
+
+<div class="metadata-grid">
+    <article class="metadata-card">
+        <span>Total machines</span>
+        <strong>@Model.TotalMachines</strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>Critical machines</span>
+        <strong>@Model.CriticalMachines</strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>Open alerts</span>
+        <strong>@Model.OpenAlerts</strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>Pending maintenance</span>
+        <strong>@Model.PendingMaintenance</strong>
+    </article>
+</div>
+
+<div class="agent-grid">
+    <article class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Machine M-101</h2>
+                <p>Centrifugal process pump</p>
+            </div>
+        </div>
+
+        <dl>
+            <dt>Status</dt>
+            <dd>
+                <span class="status-badge status-failed">
+                    Critical
+                </span>
+            </dd>
+
+            <dt>Location</dt>
+            <dd>Plant Area A - Pump Bay 1</dd>
+
+            <dt>Primary concern</dt>
+            <dd>High temperature and vibration</dd>
+
+            <dt>Recommended action</dt>
+            <dd>Immediate inspection</dd>
+        </dl>
+
+        <a asp-controller="Agent"
+           asp-action="Index"
+           class="button button-primary">
+            Investigate M-101
+        </a>
+    </article>
+
+    <aside class="panel">
+        <div class="panel-header">
+            <div>
+                <h2>Platform status</h2>
+                <p>Current API connectivity.</p>
+            </div>
+        </div>
+
+        <div class="architecture-item">
+            <span class="service-indicator"></span>
+
+            <div>
+                <strong>IndustrialAI API</strong>
+                <small>@Model.ApiStatus</small>
+            </div>
+        </div>
+    </aside>
+</div>

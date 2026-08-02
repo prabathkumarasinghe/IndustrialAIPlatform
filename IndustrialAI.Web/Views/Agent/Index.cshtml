@@ -1,0 +1,316 @@
+﻿@model IndustrialAI.Web.Models.AgentChatViewModel
+
+@{
+    ViewData["Title"] = "AI Investigation Agent";
+}
+
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Agentic AI</p>
+        <h1>Industrial AI Investigation Agent</h1>
+        <p class="page-description">
+            Investigate machine conditions using sensor readings,
+            equipment health, failure prediction, maintenance history,
+            Enterprise RAG and AI-generated reports.
+        </p>
+    </div>
+</section>
+
+<div class="agent-grid">
+    <section class="panel investigation-panel">
+        <div class="panel-header">
+            <div>
+                <h2>New investigation</h2>
+                <p>Submit a machine question to the Supervisor Agent.</p>
+            </div>
+        </div>
+
+        <form asp-action="Index" method="post">
+            @Html.AntiForgeryToken()
+
+            <input type="hidden"
+                   asp-for="ConversationId" />
+
+            <div class="form-field">
+                <label asp-for="MachineId"></label>
+                <input asp-for="MachineId"
+                       class="form-control"
+                       placeholder="M-101" />
+            </div>
+
+            <div class="form-field">
+                <label for="sampleQuery">Sample query</label>
+
+                <select id="sampleQuery"
+                        class="form-control">
+                    <option value="">
+                        Select a sample query
+                    </option>
+
+                    @foreach (var query in Model.SampleQueries)
+                    {
+                        <option value="@query">
+                            @query
+                        </option>
+                    }
+                </select>
+            </div>
+
+            <div class="form-field">
+                <label asp-for="Message"></label>
+
+                <textarea asp-for="Message"
+                          class="form-control investigation-textarea"
+                          rows="7">
+                </textarea>
+
+                <span asp-validation-for="Message"
+                      class="validation-message">
+                </span>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit"
+                        class="button button-primary">
+                    Run investigation
+                </button>
+            </div>
+        </form>
+
+        @if (!string.IsNullOrWhiteSpace(Model.ErrorMessage))
+        {
+            <div class="alert alert-error">
+                @Model.ErrorMessage
+            </div>
+        }
+    </section>
+
+    <aside class="panel architecture-panel">
+        <div class="panel-header">
+            <div>
+                <h2>Request flow</h2>
+                <p>How this investigation is processed.</p>
+            </div>
+        </div>
+
+        <div class="architecture-flow">
+            <div class="architecture-item">
+                <span class="architecture-number">1</span>
+                <div>
+                    <strong>MVC frontend</strong>
+                    <small>Collects the investigation request</small>
+                </div>
+            </div>
+
+            <div class="architecture-line"></div>
+
+            <div class="architecture-item">
+                <span class="architecture-number">2</span>
+                <div>
+                    <strong>IndustrialAI API</strong>
+                    <small>Authentication and API gateway</small>
+                </div>
+            </div>
+
+            <div class="architecture-line"></div>
+
+            <div class="architecture-item">
+                <span class="architecture-number">3</span>
+                <div>
+                    <strong>Supervisor Agent</strong>
+                    <small>Plans and selects tools</small>
+                </div>
+            </div>
+
+            <div class="architecture-line"></div>
+
+            <div class="architecture-item">
+                <span class="architecture-number">4</span>
+                <div>
+                    <strong>Tools and RAG</strong>
+                    <small>Collect evidence and generate the report</small>
+                </div>
+            </div>
+        </div>
+    </aside>
+</div>
+
+@if (Model.Response is not null)
+{
+    <section class="result-section">
+        <div class="result-header">
+            <div>
+                <p class="eyebrow">Investigation result</p>
+                <h2>Machine assessment</h2>
+            </div>
+
+            <form asp-action="NewConversation" method="post">
+                @Html.AntiForgeryToken()
+
+                <button type="submit"
+                        class="button button-secondary">
+                    New conversation
+                </button>
+            </form>
+        </div>
+
+        <div class="metadata-grid">
+            <article class="metadata-card">
+                <span>Conversation ID</span>
+                <strong>@Model.Response.ConversationId</strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Machine ID</span>
+                <strong>
+                    @(Model.Response.MachineId ?? "Not specified")
+                </strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Tools executed</span>
+                <strong>@Model.Response.ToolsUsed.Count</strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Execution status</span>
+                <strong>
+                    @(Model.Response.Executions.All(
+                        execution =>
+                            execution.Status.Equals(
+                                "success",
+                                StringComparison.OrdinalIgnoreCase))
+                        ? "Successful"
+                        : "Completed with errors")
+                </strong>
+            </article>
+        </div>
+
+        <div class="result-grid">
+            <article class="panel report-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Final AI report</h2>
+                        <p>
+                            Grounded response generated from the available evidence.
+                        </p>
+                    </div>
+                </div>
+
+                <div class="markdown-report">
+                    @Html.Raw(Model.AnswerHtml)
+                </div>
+            </article>
+
+            <aside class="panel tools-panel">
+                <div class="panel-header">
+                    <div>
+                        <h2>Tools used</h2>
+                        <p>Services selected by the planner.</p>
+                    </div>
+                </div>
+
+                <div class="tool-chip-list">
+                    @foreach (var tool in Model.Response.ToolsUsed)
+                    {
+                        <span class="tool-chip">
+                            @tool.Replace("_", " ")
+                        </span>
+                    }
+                </div>
+            </aside>
+        </div>
+
+        <section class="execution-section">
+            <div class="section-heading">
+                <p class="eyebrow">Traceability</p>
+                <h2>Agent execution trace</h2>
+                <p>
+                    Review the execution order, tool status and evidence returned
+                    by each service.
+                </p>
+            </div>
+
+            <div class="execution-list">
+                @{
+                    var stepNumber = 1;
+                }
+
+                @foreach (var execution in Model.Response.Executions)
+                {
+                    var statusClass =
+                        execution.Status.Equals(
+                            "success",
+                            StringComparison.OrdinalIgnoreCase)
+                            ? "status-success"
+                            : "status-failed";
+
+                    <article class="execution-card">
+                        <div class="execution-header">
+                            <div class="execution-title">
+                                <span class="step-number">
+                                    @stepNumber
+                                </span>
+
+                                <div>
+                                    <strong>
+                                        @execution.ToolName.Replace("_", " ")
+                                    </strong>
+
+                                    <small>
+                                        Agent tool execution
+                                    </small>
+                                </div>
+                            </div>
+
+                            <span class="status-badge @statusClass">
+                                @execution.Status
+                            </span>
+                        </div>
+
+                        @if (!string.IsNullOrWhiteSpace(execution.Error))
+                        {
+                            <div class="alert alert-error">
+                                @execution.Error
+                            </div>
+                        }
+
+                        @if (execution.Output is not null)
+                        {
+                            <details class="execution-details">
+                                <summary>View tool output</summary>
+
+                                <pre class="json-output">@System.Text.Json.JsonSerializer.Serialize(
+                                    execution.Output,
+                                    new System.Text.Json.JsonSerializerOptions
+                                    {
+                                        WriteIndented = true
+                                    })</pre>
+                            </details>
+                        }
+                    </article>
+
+                    stepNumber++;
+                }
+            </div>
+        </section>
+    </section>
+}
+
+@section Scripts
+{
+    <partial name="_ValidationScriptsPartial" />
+
+    <script>
+        const sampleQuery = document.getElementById("sampleQuery");
+        const messageInput = document.getElementById("Message");
+
+        if (sampleQuery && messageInput) {
+            sampleQuery.addEventListener("change", function () {
+                if (this.value) {
+                    messageInput.value = this.value;
+                }
+            });
+        }
+    </script>
+}

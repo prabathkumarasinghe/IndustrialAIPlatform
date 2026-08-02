@@ -1,5 +1,6 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="IndustrialAI.Web/IndustrialAI.Web.csproj" Id="86fb70fc-a01d-4a26-91c6-0b566f9c0725" />
     <Project Path="src/IndustrialAI.API/IndustrialAI.API.csproj" />
     <Project Path="src/IndustrialAI.Application/IndustrialAI.Application.csproj" />
     <Project Path="src/IndustrialAI.Contracts/IndustrialAI.Contracts.csproj" />

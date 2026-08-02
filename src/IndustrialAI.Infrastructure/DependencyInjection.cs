@@ -62,6 +62,17 @@ public static class DependencyInjection
         services.AddScoped<AzureOpenAIService>();
         services.AddScoped<AzureSearchService>();
 
+        //Agent service
+        services.AddHttpClient<IAgentService, AgentService>(client =>
+        {
+            client.BaseAddress = new Uri(
+                configuration["AIService:BaseUrl"]
+                ?? throw new InvalidOperationException(
+                    "AIService:BaseUrl is not configured."));
+
+            client.Timeout = TimeSpan.FromSeconds(90);
+        });
+
         // FastAPI AI Service
         services.AddHttpClient<IAIService, AIService>(client =>
         {

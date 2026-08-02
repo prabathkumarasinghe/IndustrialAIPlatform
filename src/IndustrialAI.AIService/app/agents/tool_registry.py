@@ -5,9 +5,11 @@ from dotenv import load_dotenv
 from app.clients.rag_client import EnterpriseRagClient
 from app.tools.base_tool import BaseTool
 from app.tools.equipment_health_tool import EquipmentHealthTool
+from app.tools.forecast_tool import ForecastTool
 from app.tools.generate_report_tool import GenerateReportTool
 from app.tools.maintenance_history_tool import MaintenanceHistoryTool
 from app.tools.predict_failure_tool import PredictFailureTool
+from app.tools.read_sensor_tool import ReadSensorTool
 from app.tools.search_knowledge_tool import SearchKnowledgeTool
 
 
@@ -25,52 +27,95 @@ class ToolRegistry:
         for tool in tools or []:
             self.register(tool)
 
-    def register(self, tool: BaseTool) -> None:
+    def register(
+        self,
+        tool: BaseTool,
+    ) -> None:
         """
         Register a tool using its unique name.
         """
-        if tool.name in self._tools:
+
+        tool_name = tool.name.strip()
+
+        if not tool_name:
             raise ValueError(
-                f"Tool '{tool.name}' is already registered."
+                "A tool must have a non-empty name."
             )
 
-        self._tools[tool.name] = tool
+        if tool_name in self._tools:
+            raise ValueError(
+                f"Tool '{tool_name}' is already registered."
+            )
 
-    def get(self, tool_name: str) -> BaseTool:
+        self._tools[tool_name] = tool
+
+    def get(
+        self,
+        tool_name: str,
+    ) -> BaseTool:
         """
-        Retrieve a registered tool by name.
+        Retrieve a registered tool by its exact name.
         """
-        tool = self._tools.get(tool_name)
+
+        normalised_name = tool_name.strip()
+
+        tool = self._tools.get(
+            normalised_name
+        )
 
         if tool is None:
-            available_tools = ", ".join(self._tools.keys())
+            available_tools = ", ".join(
+                sorted(self._tools.keys())
+            )
 
-            raise ValueError(
-                f"Tool '{tool_name}' is not registered. "
+            raise KeyError(
+                f"Tool '{normalised_name}' is not registered. "
                 f"Available tools: {available_tools}"
             )
 
         return tool
 
-    def list_tools(self) -> list[dict[str, str]]:
+    def contains(
+        self,
+        tool_name: str,
+    ) -> bool:
         """
-        Return the registered tools in a planner-friendly format.
+        Check whether a tool is registered.
         """
+
+        return tool_name.strip() in self._tools
+
+    def list_tools(
+        self,
+    ) -> list[dict[str, str]]:
+        """
+        Return registered tools in a planner-friendly format.
+        """
+
         return [
             {
-                "name": tool.name,
+                "name": tool_name,
                 "description": tool.description,
             }
-            for tool in self._tools.values()
+            for tool_name, tool in self._tools.items()
         ]
+
+    def names(
+        self,
+    ) -> list[str]:
+        """
+        Return all registered tool names.
+        """
+
+        return list(
+            self._tools.keys()
+        )
 
 
 def create_tool_registry() -> ToolRegistry:
     """
-    Create the tool registry and register all Industrial AI tools.
+    Create and configure the Industrial AI tool registry.
     """
-
-    registry = ToolRegistry()
 
     rag_client = EnterpriseRagClient(
         base_url=os.getenv(
@@ -88,26 +133,18 @@ def create_tool_registry() -> ToolRegistry:
         ),
     )
 
-    registry.register(
-        EquipmentHealthTool()
-    )
-
-    registry.register(
-        PredictFailureTool()
-    )
-
-    registry.register(
-        MaintenanceHistoryTool()
-    )
-
-    registry.register(
-        SearchKnowledgeTool(
-            rag_client=rag_client,
-        )
-    )
-
-    registry.register(
-        GenerateReportTool()
+    registry = ToolRegistry(
+        tools=[
+            ReadSensorTool(),
+            EquipmentHealthTool(),
+            PredictFailureTool(),
+            ForecastTool(),
+            SearchKnowledgeTool(
+                rag_client=rag_client,
+            ),
+            MaintenanceHistoryTool(),
+            GenerateReportTool(),
+        ]
     )
 
     return registry

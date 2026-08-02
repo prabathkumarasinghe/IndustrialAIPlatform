@@ -25,10 +25,13 @@ class AgentPlanner:
         objective: str,
     ) -> AgentPlan:
         """
-        Create an execution plan for the SupervisorAgent.
+        Create and validate an execution plan.
 
-        The planner first tries to use Azure OpenAI.
-        If planning fails, it returns a safe fallback plan.
+        Azure OpenAI is attempted first. If AI planning or parsing
+        fails, a deterministic fallback plan is generated.
+
+        Both AI and fallback plans pass through deterministic
+        validation before being returned.
         """
 
         available_tools = self._tool_registry.list_tools()
@@ -45,21 +48,53 @@ class AgentPlanner:
                 prompt=prompt,
             )
 
-            return self._parse_plan(
+            plan = self._parse_plan(
                 response=response,
                 objective=objective,
             )
+
+            plan = self._ensure_required_tools(
+                user_message=user_message,
+                machine_id=machine_id,
+                plan=plan,
+            )
+
+            logger.info(
+                "Validated AI plan: %s",
+                [
+                    step.tool_name
+                    for step in plan.steps
+                ],
+            )
+
+            return plan
 
         except Exception:
             logger.exception(
                 "AI planning failed. Using fallback plan."
             )
 
-            return self._create_fallback_plan(
+            plan = self._create_fallback_plan(
                 user_message=user_message,
                 machine_id=machine_id,
                 objective=objective,
             )
+
+            plan = self._ensure_required_tools(
+                user_message=user_message,
+                machine_id=machine_id,
+                plan=plan,
+            )
+
+            logger.info(
+                "Validated fallback plan: %s",
+                [
+                    step.tool_name
+                    for step in plan.steps
+                ],
+            )
+
+            return plan
 
     @staticmethod
     def _build_prompt(
@@ -96,7 +131,11 @@ Rules:
 7. Use equipment_health when machine condition or safety is requested.
 8. Use forecast when future sensor behaviour is requested.
 9. Use maintenance_history when previous maintenance information is needed.
-10. Return valid JSON only.
+10. For overheating, abnormal behaviour, critical conditions,
+    shutdown decisions or safety-to-operate questions, include:
+    read_sensor, equipment_health, predict_failure,
+    search_knowledge and maintenance_history.
+11. Return valid JSON only.
 
 Required JSON format:
 
@@ -117,28 +156,43 @@ Required JSON format:
         response: Any,
         objective: str,
     ) -> AgentPlan:
+        """
+        Parse and normalize the raw Azure OpenAI planner response.
+        """
+
         if isinstance(response, dict):
             payload = response
         else:
             response_text = str(response).strip()
 
             if response_text.startswith("```"):
-                response_text = response_text.replace(
-                    "```json",
-                    "",
-                ).replace(
-                    "```",
-                    "",
-                ).strip()
+                response_text = (
+                    response_text
+                    .replace("```json", "")
+                    .replace("```JSON", "")
+                    .replace("```", "")
+                    .strip()
+                )
 
             payload = json.loads(response_text)
+
+        if not isinstance(payload, dict):
+            raise ValueError(
+                "Planner response must be a JSON object."
+            )
 
         raw_steps = payload.get(
             "steps",
             [],
         )
 
+        if not isinstance(raw_steps, list):
+            raise ValueError(
+                "Planner response 'steps' must be a list."
+            )
+
         steps: list[PlanStep] = []
+        added_tools: set[str] = set()
 
         for raw_step in raw_steps:
             if not isinstance(raw_step, dict):
@@ -148,48 +202,274 @@ Required JSON format:
                 "tool_name"
             )
 
+            if not isinstance(tool_name, str):
+                continue
+
+            tool_name = tool_name.strip()
+
             if not tool_name:
                 continue
 
-            # Ensure the planner cannot call an unknown tool.
+            # GenerateReportTool is added once at the end.
+            if tool_name == "generate_report":
+                continue
+
+            # Prevent duplicate tool executions.
+            if tool_name in added_tools:
+                continue
+
+            # Raise if the LLM selected an unknown tool.
             self._tool_registry.get(
                 tool_name
             )
 
+            arguments = raw_step.get(
+                "arguments",
+                {},
+            )
+
+            if not isinstance(arguments, dict):
+                arguments = {}
+
+            reason = raw_step.get(
+                "reason"
+            )
+
+            if reason is not None:
+                reason = str(reason)
+
             steps.append(
                 PlanStep(
                     tool_name=tool_name,
-                    arguments=raw_step.get(
-                        "arguments",
-                        {},
-                    ),
-                    reason=raw_step.get(
-                        "reason"
-                    ),
+                    arguments=arguments,
+                    reason=reason,
                 )
             )
 
-        if not any(
-            step.tool_name == "generate_report"
-            for step in steps
-        ):
-            steps.append(
-                PlanStep(
-                    tool_name="generate_report",
-                    arguments={},
-                    reason=(
-                        "Generate the final grounded report "
-                        "from collected evidence."
-                    ),
-                )
+            added_tools.add(
+                tool_name
             )
+
+        # Always add generate_report exactly once.
+        self._tool_registry.get(
+            "generate_report"
+        )
+
+        steps.append(
+            PlanStep(
+                tool_name="generate_report",
+                arguments={},
+                reason=(
+                    "Generate the final grounded report "
+                    "from collected evidence."
+                ),
+            )
+        )
+
+        parsed_objective = payload.get(
+            "objective",
+            objective,
+        )
+
+        if not isinstance(parsed_objective, str):
+            parsed_objective = objective
 
         return AgentPlan(
-            objective=payload.get(
-                "objective",
-                objective,
-            ),
+            objective=parsed_objective,
             steps=steps,
+        )
+
+    def _ensure_required_tools(
+        self,
+        user_message: str,
+        machine_id: str | None,
+        plan: AgentPlan,
+    ) -> AgentPlan:
+        """
+        Apply deterministic validation to an execution plan.
+
+        Critical diagnostic tools are added when required,
+        duplicates are removed, arguments are completed and
+        generate_report is always placed last.
+        """
+
+        message = user_message.lower()
+
+        diagnostic_terms = (
+            "overheat",
+            "overheating",
+            "safe to continue",
+            "safe to operate",
+            "continue operating",
+            "continue operation",
+            "unsafe",
+            "shutdown",
+            "shut down",
+            "critical",
+            "failure risk",
+            "abnormal",
+            "high temperature",
+            "vibration",
+            "danger",
+            "hazard",
+        )
+
+        full_diagnostic = (
+            machine_id is not None
+            and any(
+                term in message
+                for term in diagnostic_terms
+            )
+        )
+
+        step_by_name: dict[str, PlanStep] = {}
+
+        # Remove duplicates and generate_report.
+        for step in plan.steps:
+            tool_name = step.tool_name
+
+            if tool_name == "generate_report":
+                continue
+
+            if tool_name in step_by_name:
+                continue
+
+            self._tool_registry.get(
+                tool_name
+            )
+
+            step_by_name[tool_name] = step
+
+        if full_diagnostic:
+            required_steps = {
+                "read_sensor": PlanStep(
+                    tool_name="read_sensor",
+                    arguments={
+                        "machine_id": machine_id,
+                    },
+                    reason=(
+                        "Read current sensor measurements "
+                        "for the diagnostic investigation."
+                    ),
+                ),
+                "equipment_health": PlanStep(
+                    tool_name="equipment_health",
+                    arguments={
+                        "machine_id": machine_id,
+                    },
+                    reason=(
+                        "Assess the machine's current health "
+                        "and operational safety."
+                    ),
+                ),
+                "predict_failure": PlanStep(
+                    tool_name="predict_failure",
+                    arguments={
+                        "machine_id": machine_id,
+                    },
+                    reason=(
+                        "Estimate the probability and severity "
+                        "of equipment failure."
+                    ),
+                ),
+                "search_knowledge": PlanStep(
+                    tool_name="search_knowledge",
+                    arguments={
+                        "query": user_message,
+                        "machine_id": machine_id,
+                        "top_k": 5,
+                    },
+                    reason=(
+                        "Search safety manuals, operating procedures "
+                        "and troubleshooting guidance."
+                    ),
+                ),
+                "maintenance_history": PlanStep(
+                    tool_name="maintenance_history",
+                    arguments={
+                        "machine_id": machine_id,
+                    },
+                    reason=(
+                        "Review previous maintenance and "
+                        "repair records."
+                    ),
+                ),
+            }
+
+            for tool_name, required_step in required_steps.items():
+                self._tool_registry.get(
+                    tool_name
+                )
+
+                if tool_name not in step_by_name:
+                    step_by_name[tool_name] = required_step
+                    continue
+
+                # Complete missing required arguments on LLM steps.
+                existing_step = step_by_name[tool_name]
+
+                merged_arguments = {
+                    **required_step.arguments,
+                    **existing_step.arguments,
+                }
+
+                step_by_name[tool_name] = PlanStep(
+                    tool_name=existing_step.tool_name,
+                    arguments=merged_arguments,
+                    reason=(
+                        existing_step.reason
+                        or required_step.reason
+                    ),
+                )
+
+            diagnostic_order = [
+                "read_sensor",
+                "equipment_health",
+                "predict_failure",
+                "search_knowledge",
+                "maintenance_history",
+            ]
+
+            validated_steps = [
+                step_by_name[tool_name]
+                for tool_name in diagnostic_order
+                if tool_name in step_by_name
+            ]
+
+            diagnostic_tool_names = set(
+                diagnostic_order
+            )
+
+            # Keep any additional valid tools chosen by the LLM.
+            validated_steps.extend(
+                step
+                for tool_name, step in step_by_name.items()
+                if tool_name not in diagnostic_tool_names
+            )
+
+        else:
+            validated_steps = list(
+                step_by_name.values()
+            )
+
+        self._tool_registry.get(
+            "generate_report"
+        )
+
+        validated_steps.append(
+            PlanStep(
+                tool_name="generate_report",
+                arguments={},
+                reason=(
+                    "Generate the final grounded report "
+                    "from collected evidence."
+                ),
+            )
+        )
+
+        return AgentPlan(
+            objective=plan.objective,
+            steps=validated_steps,
         )
 
     def _create_fallback_plan(
@@ -198,161 +478,278 @@ Required JSON format:
         machine_id: str | None,
         objective: str,
     ) -> AgentPlan:
+        """
+        Create a deterministic plan when AI planning fails.
+        """
+
         message = user_message.lower()
 
         steps: list[PlanStep] = []
+        added_tools: set[str] = set()
 
-        if machine_id:
+        def add_step(
+            tool_name: str,
+            arguments: dict[str, Any],
+            reason: str,
+        ) -> None:
+            if tool_name in added_tools:
+                return
+
+            self._tool_registry.get(
+                tool_name
+            )
+
             steps.append(
                 PlanStep(
+                    tool_name=tool_name,
+                    arguments=arguments,
+                    reason=reason,
+                )
+            )
+
+            added_tools.add(
+                tool_name
+            )
+
+        diagnostic_terms = (
+            "overheat",
+            "overheating",
+            "safe to continue",
+            "safe to operate",
+            "continue operating",
+            "continue operation",
+            "unsafe",
+            "failure",
+            "critical",
+            "abnormal",
+            "vibration",
+            "shutdown",
+            "shut down",
+            "high temperature",
+            "danger",
+            "hazard",
+        )
+
+        is_diagnostic = (
+            machine_id is not None
+            and any(
+                term in message
+                for term in diagnostic_terms
+            )
+        )
+
+        if is_diagnostic:
+            add_step(
+                tool_name="read_sensor",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Read the latest sensor measurements "
+                    "for the machine."
+                ),
+            )
+
+            add_step(
+                tool_name="equipment_health",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Assess the machine's current health "
+                    "and operational condition."
+                ),
+            )
+
+            add_step(
+                tool_name="predict_failure",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Estimate the machine's failure risk."
+                ),
+            )
+
+            add_step(
+                tool_name="search_knowledge",
+                arguments={
+                    "query": user_message,
+                    "machine_id": machine_id,
+                    "top_k": 5,
+                },
+                reason=(
+                    "Search manuals, safety instructions "
+                    "and troubleshooting guidance."
+                ),
+            )
+
+            add_step(
+                tool_name="maintenance_history",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Review previous maintenance "
+                    "and repair records."
+                ),
+            )
+
+        elif any(
+            term in message
+            for term in (
+                "maintenance history",
+                "last service",
+                "service history",
+                "maintenance record",
+                "repair history",
+            )
+        ):
+            add_step(
+                tool_name="maintenance_history",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Retrieve previous maintenance records."
+                ),
+            )
+
+        elif any(
+            term in message
+            for term in (
+                "manual",
+                "document",
+                "procedure",
+                "sop",
+                "instruction",
+                "troubleshoot",
+            )
+        ):
+            add_step(
+                tool_name="search_knowledge",
+                arguments={
+                    "query": user_message,
+                    "machine_id": machine_id,
+                    "top_k": 5,
+                },
+                reason=(
+                    "Search manuals and enterprise knowledge."
+                ),
+            )
+
+        elif any(
+            term in message
+            for term in (
+                "health",
+                "condition",
+            )
+        ):
+            if machine_id:
+                add_step(
                     tool_name="read_sensor",
                     arguments={
                         "machine_id": machine_id,
                     },
                     reason=(
-                        "Read current sensor data for the machine."
+                        "Read current sensor data "
+                        "for the machine."
                     ),
                 )
+
+            add_step(
+                tool_name="equipment_health",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Assess the current equipment health."
+                ),
             )
 
-        if any(
-            keyword in message
-            for keyword in [
-                "safe",
-                "health",
-                "condition",
-                "overheat",
-                "temperature",
-                "vibration",
-            ]
-        ):
-            steps.append(
-                PlanStep(
-                    tool_name="equipment_health",
-                    arguments={
-                        "machine_id": machine_id,
-                    },
-                    reason=(
-                        "Assess the current equipment health."
-                    ),
-                )
-            )
-
-        if any(
-            keyword in message
-            for keyword in [
+        elif any(
+            term in message
+            for term in (
                 "fail",
                 "failure",
                 "risk",
                 "breakdown",
                 "predict",
-            ]
+            )
         ):
-            steps.append(
-                PlanStep(
-                    tool_name="predict_failure",
+            if machine_id:
+                add_step(
+                    tool_name="read_sensor",
                     arguments={
                         "machine_id": machine_id,
                     },
                     reason=(
-                        "Estimate equipment failure risk."
+                        "Read current sensor data before "
+                        "predicting failure."
                     ),
                 )
+
+            add_step(
+                tool_name="predict_failure",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Estimate equipment failure risk."
+                ),
             )
 
-        if any(
-            keyword in message
-            for keyword in [
+            add_step(
+                tool_name="maintenance_history",
+                arguments={
+                    "machine_id": machine_id,
+                },
+                reason=(
+                    "Review previous maintenance "
+                    "and failure records."
+                ),
+            )
+
+        elif any(
+            term in message
+            for term in (
                 "forecast",
                 "future",
                 "trend",
                 "next",
-            ]
+            )
         ):
-            steps.append(
-                PlanStep(
-                    tool_name="forecast",
-                    arguments={
-                        "machine_id": machine_id,
-                    },
-                    reason=(
-                        "Forecast future machine behaviour."
-                    ),
-                )
-            )
-
-        if any(
-            keyword in message
-            for keyword in [
-                "maintenance",
-                "history",
-                "last service",
-                "repair",
-            ]
-        ):
-            steps.append(
-                PlanStep(
-                    tool_name="maintenance_history",
-                    arguments={
-                        "machine_id": machine_id,
-                    },
-                    reason=(
-                        "Retrieve previous maintenance records."
-                    ),
-                )
-            )
-
-        if any(
-            keyword in message
-            for keyword in [
-                "manual",
-                "safety",
-                "procedure",
-                "instruction",
-                "sop",
-                "troubleshoot",
-                "maintenance",
-                "operating",
-            ]
-        ):
-            steps.append(
-                PlanStep(
-                    tool_name="search_knowledge",
-                    arguments={
-                        "query": user_message,
-                        "machine_id": machine_id,
-                        "top_k": 5,
-                    },
-                    reason=(
-                        "Search manuals and enterprise knowledge."
-                    ),
-                )
-            )
-
-        if not steps:
-            steps.append(
-                PlanStep(
-                    tool_name="search_knowledge",
-                    arguments={
-                        "query": user_message,
-                        "machine_id": machine_id,
-                        "top_k": 5,
-                    },
-                    reason=(
-                        "Search available industrial knowledge "
-                        "for relevant evidence."
-                    ),
-                )
-            )
-
-        steps.append(
-            PlanStep(
-                tool_name="generate_report",
-                arguments={},
+            add_step(
+                tool_name="forecast",
+                arguments={
+                    "machine_id": machine_id,
+                },
                 reason=(
-                    "Generate the final grounded response."
+                    "Forecast future machine behaviour."
                 ),
             )
+
+        else:
+            add_step(
+                tool_name="search_knowledge",
+                arguments={
+                    "query": user_message,
+                    "machine_id": machine_id,
+                    "top_k": 5,
+                },
+                reason=(
+                    "Search available industrial knowledge "
+                    "for relevant evidence."
+                ),
+            )
+
+        add_step(
+            tool_name="generate_report",
+            arguments={},
+            reason=(
+                "Generate the final grounded response "
+                "from collected evidence."
+            ),
         )
 
         return AgentPlan(

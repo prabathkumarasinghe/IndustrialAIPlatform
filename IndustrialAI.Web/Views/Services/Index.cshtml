@@ -1,0 +1,71 @@
+﻿@{
+    ViewData["Title"] = "Platform Services";
+
+    var apiOnline =
+        ViewBag.ApiOnline is bool value &&
+        value;
+}
+
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Distributed architecture</p>
+        <h1>Platform Services</h1>
+        <p class="page-description">
+            Review the major services involved in an Industrial AI investigation.
+        </p>
+    </div>
+</section>
+
+<div class="metadata-grid">
+    <article class="metadata-card">
+        <span>IndustrialAI MVC</span>
+        <strong>Online</strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>IndustrialAI API</span>
+        <strong>
+            @(apiOnline ? "Online" : "Offline")
+        </strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>FastAPI AI Service</span>
+        <strong>Checked through API</strong>
+    </article>
+
+    <article class="metadata-card">
+        <span>Enterprise RAG</span>
+        <strong>Checked through Agent</strong>
+    </article>
+</div>
+
+<div class="execution-list">
+    <article class="execution-card">
+        <h2>IndustrialAI.Web</h2>
+        <p>
+            MVC user interface, Razor views, forms and result visualization.
+        </p>
+    </article>
+
+    <article class="execution-card">
+        <h2>IndustrialAI.API</h2>
+        <p>
+            Authentication, business endpoints and gateway to FastAPI.
+        </p>
+    </article>
+
+    <article class="execution-card">
+        <h2>IndustrialAI.AIService</h2>
+        <p>
+            Supervisor Agent, planning, tool execution and report generation.
+        </p>
+    </article>
+
+    <article class="execution-card">
+        <h2>Enterprise Copilot RAG</h2>
+        <p>
+            Azure OpenAI, Azure AI Search and Blob Storage knowledge retrieval.
+        </p>
+    </article>
+</div>

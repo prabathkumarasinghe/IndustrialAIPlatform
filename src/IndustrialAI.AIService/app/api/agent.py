@@ -16,6 +16,7 @@ router = APIRouter(
 @router.post(
     "/chat",
     response_model=AgentChatResponse,
+    response_model_by_alias=True,
     status_code=status.HTTP_200_OK,
 )
 async def agent_chat(
@@ -23,7 +24,12 @@ async def agent_chat(
     supervisor: SupervisorAgent = Depends(get_supervisor_agent),
 ) -> AgentChatResponse:
     try:
-        return await supervisor.run(request)
+        result = await supervisor.run(request)
+
+        if isinstance(result, AgentChatResponse):
+            return result
+
+        return AgentChatResponse.model_validate(result)
 
     except ValueError as exception:
         raise HTTPException(

@@ -1,0 +1,50 @@
+﻿@model IReadOnlyCollection<IndustrialAI.Web.Models.MachineViewModel>
+
+@{
+    ViewData["Title"] = "Machines";
+}
+
+<section class="page-header">
+    <div>
+        <p class="eyebrow">Asset monitoring</p>
+        <h1>Machines</h1>
+        <p class="page-description">
+            Review machine condition, location and current health status.
+        </p>
+    </div>
+</section>
+
+<div class="execution-list">
+    @foreach (var machine in Model)
+    {
+        <article class="execution-card">
+            <div class="execution-header">
+                <div>
+                    <h2>@machine.MachineId</h2>
+                    <p>@machine.Name</p>
+                </div>
+
+                <span class="status-badge status-failed">
+                    @machine.Status
+                </span>
+            </div>
+
+            <dl>
+                <dt>Equipment type</dt>
+                <dd>@machine.EquipmentType</dd>
+
+                <dt>Location</dt>
+                <dd>@machine.Location</dd>
+
+                <dt>Health score</dt>
+                <dd>@machine.HealthScore</dd>
+            </dl>
+
+            <a asp-controller="Agent"
+               asp-action="Index"
+               class="button button-primary">
+                Run investigation
+            </a>
+        </article>
+    }
+</div>
