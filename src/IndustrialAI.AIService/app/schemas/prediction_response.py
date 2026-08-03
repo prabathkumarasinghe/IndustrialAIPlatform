@@ -1,7 +1,22 @@
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+from app.schemas.anomaly_response import AnomalyResponse
+from app.schemas.remaining_life_response import RemainingLifeResponse
 
 
 class PredictionResponse(BaseModel):
+    machine_id: str
+
+    anomaly: AnomalyResponse
+
     equipment_failure: bool
-    probability: float
-    confidence: float
+    failure_probability: float
+    prediction_confidence: float
+
+    failure_mode: str | None = None
+
+    remaining_useful_life: RemainingLifeResponse
+
+    maintenance_priority: str
+
+    recommendations: list[str] = Field(default_factory=list)

@@ -1,15 +1,47 @@
 import json
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+from app.maintenance.maintenance_advisor import (
+    determine_action,
+    identify_root_causes,
+)
 from app.agents.models import AgentContext, ToolDefinition
-from app.services.azure_openai_service import AzureOpenAIService
 from app.tools.base_tool import BaseTool
+
+if TYPE_CHECKING:
+    from app.services.azure_openai_service import AzureOpenAIService
+
+
+def determine_report_type(evidence: dict) -> str:
+    def has_evidence(*keys: str) -> bool:
+        return any(
+            key in evidence and evidence.get(key) is not None
+            for key in keys
+        )
+
+    if (
+        has_evidence("read_sensor", "sensor_readings")
+        and has_evidence("predict_failure", "failure_prediction")
+        and has_evidence("maintenance_history")
+    ):
+        return "full_investigation"
+
+    if has_evidence("search_knowledge", "knowledge_evidence"):
+        return "knowledge_answer"
+
+    if has_evidence("maintenance_history"):
+        return "maintenance_summary"
+
+    if has_evidence("forecast"):
+        return "forecast_report"
+
+    return "general_report"
 
 
 class GenerateReportTool(BaseTool):
     def __init__(
         self,
-        openai_service: AzureOpenAIService,
+        openai_service: "AzureOpenAIService",
     ) -> None:
         self._openai_service = openai_service
 
@@ -181,34 +213,121 @@ Rules:
         evidence: dict[str, Any],
         citations: list[dict[str, Any]],
     ) -> str:
-        sensor_evidence = evidence.get(
-            "sensor_readings"
+        report_type = determine_report_type(evidence)
+
+        sensor_evidence = GenerateReportTool._tool_output(
+            evidence.get("read_sensor")
+            or evidence.get("sensor_readings")
         )
 
-        health_evidence = evidence.get(
-            "equipment_health"
+        health_evidence = GenerateReportTool._tool_output(
+            evidence.get("equipment_health")
         )
 
-        prediction_evidence = evidence.get(
-            "failure_prediction"
+        prediction = GenerateReportTool._tool_output(
+            evidence.get("predict_failure")
+            or evidence.get("failure_prediction")
+            or {}
         )
 
-        forecast_evidence = evidence.get(
-            "forecast"
+        prediction_evidence = (
+            {
+                "anomaly": prediction.get("anomaly"),
+                "equipment_failure": prediction.get(
+                    "equipment_failure"
+                ),
+                "failure_probability": prediction.get(
+                    "failure_probability"
+                ),
+                "prediction_confidence": prediction.get(
+                    "prediction_confidence"
+                ),
+                "failure_mode": prediction.get(
+                    "failure_mode"
+                ),
+                "remaining_useful_life": prediction.get(
+                    "remaining_useful_life"
+                ),
+                "maintenance_priority": prediction.get(
+                    "maintenance_priority"
+                ),
+                "recommendations": prediction.get(
+                    "recommendations",
+                    [],
+                ),
+            }
+            if isinstance(prediction, dict)
+            else prediction
         )
 
-        maintenance_evidence = evidence.get(
-            "maintenance_history"
+        forecast_evidence = GenerateReportTool._tool_output(
+            evidence.get("forecast")
         )
 
-        knowledge_evidence = evidence.get(
-            "knowledge_evidence"
+        maintenance_evidence = GenerateReportTool._tool_output(
+            evidence.get("maintenance_history")
+        )
+
+        knowledge_evidence = GenerateReportTool._tool_output(
+            evidence.get("search_knowledge")
+            or evidence.get("knowledge_evidence")
+        )
+
+        readings = (
+            sensor_evidence.get("readings", {})
+            if isinstance(sensor_evidence, dict)
+            else {}
+        )
+        maintenance_records = (
+            maintenance_evidence.get("maintenance_records", [])
+            if isinstance(maintenance_evidence, dict)
+            else []
+        )
+        root_causes = identify_root_causes(
+            readings=readings,
+            maintenance_records=maintenance_records,
+        )
+        health_status = (
+            health_evidence.get("status", "Unknown")
+            if isinstance(health_evidence, dict)
+            else "Unknown"
+        )
+        anomaly = (
+            prediction.get("anomaly", {})
+            if isinstance(prediction, dict)
+            else {}
+        )
+        failure_probability = (
+            GenerateReportTool._safe_float(
+                prediction.get("failure_probability"),
+            )
+            if isinstance(prediction, dict)
+            else 0.0
+        )
+        shutdown_condition = (
+            GenerateReportTool._safe_float(
+                readings.get("temperature"),
+            ) > 90
+            or GenerateReportTool._safe_float(
+                readings.get("vibration"),
+            ) > 10
+        )
+        maintenance_decision = determine_action(
+            health_status=health_status,
+            failure_probability=failure_probability,
+            anomaly_detected=bool(anomaly.get("detected")),
+            shutdown_condition=shutdown_condition,
         )
 
         return f"""
 USER QUESTION
 
 {user_question}
+
+
+REPORT TYPE
+
+{report_type}
 
 
 MACHINE ID
@@ -252,6 +371,24 @@ FORECAST EVIDENCE
 )}
 
 
+ROOT-CAUSE CANDIDATES
+
+{json.dumps(
+    root_causes,
+    indent=2,
+    default=str,
+)}
+
+
+MAINTENANCE DECISION
+
+{json.dumps(
+    maintenance_decision,
+    indent=2,
+    default=str,
+)}
+
+
 MAINTENANCE HISTORY EVIDENCE
 
 {json.dumps(
@@ -282,18 +419,53 @@ VERIFIED CITATIONS
 Generate a clear final report using these sections:
 
 1. Current machine status
-2. Key findings
-3. Failure risk
-4. Maintenance history
-5. Relevant manual or knowledge guidance
-6. Recommended action
-7. Safety warning
-8. Evidence limitations
-9. Sources
+2. Active alarms
+3. Health classification
+4. Historical trend
+5. Failure probability
+6. Remaining useful life
+7. Root-cause candidates
+8. Maintenance history
+9. Manual guidance
+10. Maintenance decision
+11. Human approval requirement
+12. Evidence limitations
+13. Citations
 
+For full investigations, clearly state the most likely root cause,
+its confidence percentage and supporting evidence. Present root-cause
+analysis as decision support, not a guaranteed diagnosis.
+
+Never invent unavailable sensor values.
 Only include claims supported by the supplied evidence.
 Only include sources from VERIFIED CITATIONS.
+
+Clearly distinguish:
+- measured data,
+- calculated values,
+- ML predictions,
+- rule-based estimates,
+- maintenance records,
+- manual guidance.
+
+Do not present rule-based RUL as a validated ML prediction.
+Do not issue direct machinery control commands.
+Provide recommendations for qualified personnel to review.
 """.strip()
+
+    @staticmethod
+    def _tool_output(value: Any) -> Any:
+        if isinstance(value, dict) and "output" in value:
+            return value.get("output")
+
+        return value
+
+    @staticmethod
+    def _safe_float(value: Any) -> float:
+        if value is None:
+            return 0.0
+
+        return float(value)
 
     @staticmethod
     def _normalise_citations(

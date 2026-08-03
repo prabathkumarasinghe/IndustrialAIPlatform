@@ -13,4 +13,20 @@ public sealed class MachineViewModel
     public string Location { get; init; } = string.Empty;
 
     public double HealthScore { get; init; }
+
+    public double Temperature { get; init; }
+
+    public double Vibration { get; init; }
+
+    public double Pressure { get; init; }
+
+    public double? FlowRate { get; init; }
+
+    public double Rpm { get; init; }
+
+    public double? Humidity { get; init; }
+
+    public double? MotorCurrent { get; init; }
+
+    public double? EnergyConsumption { get; init; }
 }

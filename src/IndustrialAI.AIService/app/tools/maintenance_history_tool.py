@@ -46,20 +46,19 @@ class MaintenanceHistoryTool(BaseTool):
         if not machine_id:
             raise ValueError("machine_id is required")
 
-        try:
-            history = self._maintenance_service.get_history(
-                machine_id=machine_id,
-                limit=limit,
-            )
-        except TypeError:
-            history = self._maintenance_service.get_history(
-                machine_id
-            )[:limit]
+        history = self._maintenance_service.get_history(
+            machine_id
+        )
 
         if inspect.isawaitable(history):
             history = await history
 
+        if isinstance(history, dict):
+            records = history.get("maintenance_records", [])
+            history["maintenance_records"] = records[:limit]
+            return history
+
         return {
             "machine_id": machine_id,
-            "maintenance_records": history,
+            "maintenance_records": history[:limit],
         }

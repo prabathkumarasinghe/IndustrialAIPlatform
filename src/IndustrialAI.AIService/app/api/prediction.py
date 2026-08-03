@@ -1,24 +1,44 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException
 
-from app.schemas import (
-    PredictionRequest,
-    PredictionResponse
-)
-
+from app.schemas.prediction_request import PredictionRequest
+from app.schemas.prediction_response import PredictionResponse
 from app.services.prediction_service import PredictionService
 
+
 router = APIRouter(
-    prefix="/prediction",
-    tags=["Prediction"]
+    prefix="/api/prediction",
+    tags=["Prediction"],
 )
 
-service = PredictionService()
+
+def get_prediction_service() -> PredictionService:
+    return PredictionService()
 
 
 @router.post(
-    "/predict",
-    response_model=PredictionResponse
+    "/predictive-maintenance",
+    response_model=PredictionResponse,
 )
-async def predict(request: PredictionRequest):
+async def predictive_maintenance(
+    request: PredictionRequest,
+    service: PredictionService = Depends(
+        get_prediction_service
+    ),
+) -> PredictionResponse:
+    try:
+        return service.predict(request)
 
-    return service.predict(request)
+    except ValueError as exception:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exception),
+        ) from exception
+
+    except Exception as exception:
+        raise HTTPException(
+            status_code=500,
+            detail=(
+                "Predictive-maintenance analysis failed: "
+                f"{exception}"
+            ),
+        ) from exception

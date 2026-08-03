@@ -19,7 +19,7 @@ public class Machine : BaseEntity
         SerialNumber = serialNumber;
         Status = EquipmentStatus.Healthy;
 
-       // Sensors = new List<Sensor>();
+       //Sensors = new List<Sensor>();
     }
 
     public void UpdateStatus(EquipmentStatus status)

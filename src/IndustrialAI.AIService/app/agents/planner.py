@@ -1,18 +1,70 @@
 import json
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from app.agents.models import AgentPlan, PlanStep
 from app.agents.tool_registry import ToolRegistry
-from app.services.azure_openai_service import AzureOpenAIService
 
 logger = logging.getLogger(__name__)
+
+if TYPE_CHECKING:
+    from app.services.azure_openai_service import AzureOpenAIService
+
+FULL_PREDICTIVE_MAINTENANCE_PLAN = [
+    "read_sensor",
+    "equipment_health",
+    "predict_failure",
+    "search_knowledge",
+    "maintenance_history",
+    "generate_report",
+]
+
+ALARM_INVESTIGATION_PLAN = [
+    "read_sensor",
+    "equipment_health",
+    "predict_failure",
+    "forecast",
+    "maintenance_history",
+    "search_knowledge",
+    "generate_report",
+]
+
+PREDICTIVE_MAINTENANCE_TERMS = (
+    "predictive maintenance",
+    "likely to fail",
+    "failure risk",
+    "bearing degradation",
+    "remaining useful life",
+    "rul",
+    "overheating",
+    "safe to continue",
+)
+
+ALARM_INVESTIGATION_TERMS = (
+    "alarm",
+    "high vibration",
+    "overheating",
+    "pressure alarm",
+    "critical alert",
+    "investigate",
+    "abnormal",
+    "unsafe",
+)
+
+
+def requires_alarm_investigation(message: str) -> bool:
+    text = message.lower()
+
+    return any(
+        term in text
+        for term in ALARM_INVESTIGATION_TERMS
+    )
 
 
 class AgentPlanner:
     def __init__(
         self,
-        openai_service: AzureOpenAIService,
+        openai_service: "AzureOpenAIService",
         tool_registry: ToolRegistry,
     ) -> None:
         self._openai_service = openai_service
@@ -295,31 +347,21 @@ Required JSON format:
 
         message = user_message.lower()
 
-        diagnostic_terms = (
-            "overheat",
-            "overheating",
-            "safe to continue",
-            "safe to operate",
-            "continue operating",
-            "continue operation",
-            "unsafe",
-            "shutdown",
-            "shut down",
-            "critical",
-            "failure risk",
-            "abnormal",
-            "high temperature",
-            "vibration",
-            "danger",
-            "hazard",
-        )
-
-        full_diagnostic = (
+        alarm_investigation = (
             machine_id is not None
-            and any(
-                term in message
-                for term in diagnostic_terms
+            and requires_alarm_investigation(message)
+        )
+        full_diagnostic = (
+            alarm_investigation
+            or self._is_full_predictive_maintenance(
+                message=message,
+                machine_id=machine_id,
             )
+        )
+        required_plan = (
+            ALARM_INVESTIGATION_PLAN
+            if alarm_investigation
+            else FULL_PREDICTIVE_MAINTENANCE_PLAN
         )
 
         step_by_name: dict[str, PlanStep] = {}
@@ -372,6 +414,18 @@ Required JSON format:
                         "of equipment failure."
                     ),
                 ),
+                "forecast": PlanStep(
+                    tool_name="forecast",
+                    arguments={
+                        "machine_id": machine_id,
+                        "metric": "temperature",
+                        "hours": 6,
+                    },
+                    reason=(
+                        "Read historical trend and forecast "
+                        "near-term alarm behaviour."
+                    ),
+                ),
                 "search_knowledge": PlanStep(
                     tool_name="search_knowledge",
                     arguments={
@@ -397,6 +451,9 @@ Required JSON format:
             }
 
             for tool_name, required_step in required_steps.items():
+                if tool_name not in required_plan:
+                    continue
+
                 self._tool_registry.get(
                     tool_name
                 )
@@ -423,11 +480,9 @@ Required JSON format:
                 )
 
             diagnostic_order = [
-                "read_sensor",
-                "equipment_health",
-                "predict_failure",
-                "search_knowledge",
-                "maintenance_history",
+                tool_name
+                for tool_name in required_plan
+                if tool_name != "generate_report"
             ]
 
             validated_steps = [
@@ -511,30 +566,15 @@ Required JSON format:
                 tool_name
             )
 
-        diagnostic_terms = (
-            "overheat",
-            "overheating",
-            "safe to continue",
-            "safe to operate",
-            "continue operating",
-            "continue operation",
-            "unsafe",
-            "failure",
-            "critical",
-            "abnormal",
-            "vibration",
-            "shutdown",
-            "shut down",
-            "high temperature",
-            "danger",
-            "hazard",
-        )
-
-        is_diagnostic = (
+        is_alarm_investigation = (
             machine_id is not None
-            and any(
-                term in message
-                for term in diagnostic_terms
+            and requires_alarm_investigation(message)
+        )
+        is_diagnostic = (
+            is_alarm_investigation
+            or self._is_full_predictive_maintenance(
+                message=message,
+                machine_id=machine_id,
             )
         )
 
@@ -570,6 +610,20 @@ Required JSON format:
                     "Estimate the machine's failure risk."
                 ),
             )
+
+            if is_alarm_investigation:
+                add_step(
+                    tool_name="forecast",
+                    arguments={
+                        "machine_id": machine_id,
+                        "metric": "temperature",
+                        "hours": 6,
+                    },
+                    reason=(
+                        "Read historical trend and forecast "
+                        "near-term alarm behaviour."
+                    ),
+                )
 
             add_step(
                 tool_name="search_knowledge",
@@ -755,4 +809,17 @@ Required JSON format:
         return AgentPlan(
             objective=objective,
             steps=steps,
+        )
+
+    @staticmethod
+    def _is_full_predictive_maintenance(
+        message: str,
+        machine_id: str | None,
+    ) -> bool:
+        return (
+            machine_id is not None
+            and any(
+                term in message
+                for term in PREDICTIVE_MAINTENANCE_TERMS
+            )
         )

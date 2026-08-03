@@ -53,14 +53,29 @@ class ForecastTool(BaseTool):
         if not machine_id:
             raise ValueError("machine_id is required")
 
+        history = arguments.get("history")
+
+        if history is None:
+            history = self._find_history(
+                context=context,
+            )
+
         if hasattr(self._forecast_service, "forecast_machine_metric"):
             forecast = self._forecast_service.forecast_machine_metric(
                 machine_id=machine_id,
                 metric=metric,
                 hours=hours,
+                history=history,
             )
         else:
             values = arguments.get("values")
+
+            if history is not None:
+                values = [
+                    float(item[metric])
+                    for item in history
+                    if metric in item
+                ]
 
             if values is None:
                 values = self._find_metric_values(
@@ -78,12 +93,32 @@ class ForecastTool(BaseTool):
         if inspect.isawaitable(forecast):
             forecast = await forecast
 
+        if isinstance(forecast, dict):
+            return forecast
+
         return {
             "machine_id": machine_id,
             "metric": metric,
             "hours": hours,
             "result": forecast,
         }
+
+    @staticmethod
+    def _find_history(
+        context: AgentContext,
+    ) -> list[dict] | None:
+        for result in reversed(context.tool_results):
+            if (
+                result.tool_name == "read_sensor"
+                and result.status == "success"
+                and isinstance(result.output, dict)
+            ):
+                history = result.output.get("history")
+
+                if isinstance(history, list):
+                    return history
+
+        return None
 
     @staticmethod
     def _find_metric_values(

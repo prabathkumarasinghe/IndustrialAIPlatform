@@ -2,5 +2,6 @@ from pydantic import BaseModel
 
 
 class AnomalyResponse(BaseModel):
-    is_anomaly: bool
-    anomaly_score: float
+    detected: bool
+    score: float | None = None
+    severity: str

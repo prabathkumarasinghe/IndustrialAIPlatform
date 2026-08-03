@@ -1,17 +1,18 @@
-import inspect
 from typing import Any
 
 from app.agents.models import AgentContext, ToolDefinition
-from app.services.equipment_health_service import EquipmentHealthService
+from app.services.equipment_health_service import (
+    EquipmentHealthService,
+)
 from app.tools.base_tool import BaseTool
 
 
 class EquipmentHealthTool(BaseTool):
     def __init__(
         self,
-        equipment_health_service: EquipmentHealthService,
+        health_service: EquipmentHealthService,
     ) -> None:
-        self._equipment_health_service = equipment_health_service
+        self._health_service = health_service
 
     @property
     def definition(self) -> ToolDefinition:
@@ -35,44 +36,49 @@ class EquipmentHealthTool(BaseTool):
         arguments: dict[str, Any],
         context: AgentContext,
     ) -> dict[str, Any]:
-        machine_id = arguments.get("machine_id") or context.machine_id
+        machine_id = (
+            arguments.get("machine_id")
+            or context.machine_id
+        )
+
+        sensor_output = (
+            self._get_evidence(context, "read_sensor")
+            or self._get_evidence(context, "sensor_readings")
+            or {}
+        )
+
+        readings = sensor_output.get(
+            "readings",
+            sensor_output,
+        )
 
         if not machine_id:
-            raise ValueError("machine_id is required")
+            raise ValueError(
+                "Machine ID is required."
+            )
 
-        sensor_readings = None
+        if not readings:
+            raise ValueError(
+                "Sensor readings are required."
+            )
+
+        return self._health_service.calculate(
+            machine_id=machine_id,
+            readings=readings,
+        )
+
+    @staticmethod
+    def _get_evidence(
+        context: AgentContext,
+        key: str,
+    ) -> dict[str, Any] | None:
+        evidence = getattr(context, "evidence", None)
+
+        if isinstance(evidence, dict) and evidence.get(key):
+            return evidence[key]
 
         for result in reversed(context.tool_results):
-            if (
-                result.tool_name == "read_sensor"
-                and result.status == "success"
-                and result.output
-            ):
-                sensor_readings = result.output.get("readings")
-                break
+            if result.tool_name == key and result.status == "success":
+                return result.output
 
-        if hasattr(self._equipment_health_service, "calculate"):
-            health = self._equipment_health_service.calculate(
-                machine_id=machine_id,
-                sensor_readings=sensor_readings,
-            )
-        else:
-            sensor_readings = sensor_readings or {}
-            health = self._equipment_health_service.calculate_health(
-                temperature=float(
-                    sensor_readings.get("temperature", 0.0)
-                ),
-                vibration=float(
-                    sensor_readings.get("vibration", 0.0)
-                ),
-                pressure=(
-                    float(sensor_readings["pressure"])
-                    if sensor_readings.get("pressure") is not None
-                    else None
-                ),
-            )
-
-        if inspect.isawaitable(health):
-            health = await health
-
-        return health
+        return None

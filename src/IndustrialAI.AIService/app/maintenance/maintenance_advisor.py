@@ -1,37 +1,246 @@
+from app.schemas.prediction_request import PredictionRequest
+
+
+def determine_failure_mode(
+    request: PredictionRequest,
+) -> str | None:
+    if (
+        request.temperature > 90
+        and request.vibration > 10
+    ):
+        return "Advanced bearing failure"
+
+    if (
+        request.temperature > 85
+        and request.vibration > 7.1
+    ):
+        return "Bearing degradation"
+
+    if (
+        request.pressure < 4.5
+        and request.flow_rate is not None
+        and request.flow_rate < 95
+    ):
+        return "Cavitation or suction blockage"
+
+    if (
+        request.motor_temperature is not None
+        and request.motor_temperature > 105
+    ):
+        return "Motor electrical overheating"
+
+    if request.vibration > 7.1:
+        return "Bearing wear, imbalance, or misalignment"
+
+    if request.temperature > 85:
+        return "Cooling or lubrication degradation"
+
+    return None
+
+
+def determine_maintenance_priority(
+    request: PredictionRequest,
+    anomaly_detected: bool,
+    failure_probability: float,
+) -> str:
+    immediate_shutdown = (
+        request.temperature > 90
+        or request.vibration > 10
+        or (
+            request.temperature > 85
+            and request.vibration > 7.1
+        )
+    )
+
+    if immediate_shutdown:
+        return "P1 - Immediate"
+
+    if failure_probability >= 0.75:
+        return "P2 - Urgent"
+
+    if anomaly_detected or failure_probability >= 0.50:
+        return "P3 - Planned"
+
+    return "P4 - Routine"
+
+
+def build_recommendations(
+    request: PredictionRequest,
+    failure_mode: str | None,
+    maintenance_priority: str,
+) -> list[str]:
+    recommendations: list[str] = []
+
+    if maintenance_priority.startswith("P1"):
+        recommendations.extend([
+            "Stop the machine using the approved shutdown procedure.",
+            "Apply lockout/tagout before physical inspection.",
+        ])
+
+    if request.temperature > 85:
+        recommendations.extend([
+            "Confirm the temperature using a calibrated device.",
+            "Inspect bearing lubrication for contamination or degradation.",
+            "Inspect the cooling system and cooling-water circulation.",
+        ])
+
+    if request.vibration > 7.1:
+        recommendations.extend([
+            "Inspect the drive-end bearing for wear and excessive play.",
+            "Inspect coupling and shaft alignment.",
+            "Check the rotating assembly for imbalance or loose components.",
+        ])
+
+    if request.pressure < 5.0:
+        recommendations.append(
+            "Inspect the suction line for blockage or cavitation."
+        )
+
+    if failure_mode == "Advanced bearing failure":
+        recommendations.append(
+            "Replace the bearing if inspection confirms degradation."
+        )
+
+    if not recommendations:
+        recommendations.append(
+            "Continue monitoring and follow the routine maintenance schedule."
+        )
+
+    return list(dict.fromkeys(recommendations))
+
+
+def identify_root_causes(
+    readings: dict,
+    maintenance_records: list[dict],
+) -> list[dict]:
+    causes: list[dict] = []
+
+    temperature = float(readings.get("temperature", 0))
+    vibration = float(readings.get("vibration", 0))
+    pressure = float(readings.get("pressure", 0))
+    flow_rate = float(readings.get("flow_rate", 0))
+
+    history_text = " ".join(
+        record.get("description", "").lower()
+        for record in maintenance_records
+    )
+
+    if temperature > 90 and vibration > 10:
+        confidence = 0.80
+
+        if "bearing" in history_text:
+            confidence += 0.10
+
+        if "grease" in history_text or "lubrication" in history_text:
+            confidence += 0.05
+
+        causes.append({
+            "cause": "Drive-end bearing degradation",
+            "confidence": min(confidence, 0.95),
+            "evidence": [
+                "Critical bearing temperature",
+                "Severe vibration",
+                "Previous bearing or lubrication findings",
+            ],
+        })
+
+    if pressure < 4.5 and flow_rate < 95:
+        causes.append({
+            "cause": "Cavitation or suction blockage",
+            "confidence": 0.82,
+            "evidence": [
+                "Low discharge pressure",
+                "Low flow rate",
+            ],
+        })
+
+    if vibration > 7.1 and "alignment" in history_text:
+        causes.append({
+            "cause": "Coupling or shaft misalignment",
+            "confidence": 0.72,
+            "evidence": [
+                "Critical vibration",
+                "Previous alignment maintenance",
+            ],
+        })
+
+    if not causes:
+        causes.append({
+            "cause": "Cause not confirmed",
+            "confidence": 0.30,
+            "evidence": [
+                "Insufficient evidence for a reliable root cause",
+            ],
+        })
+
+    return sorted(
+        causes,
+        key=lambda item: item["confidence"],
+        reverse=True,
+    )
+
+
+def determine_action(
+    health_status: str,
+    failure_probability: float,
+    anomaly_detected: bool,
+    shutdown_condition: bool,
+) -> dict:
+    if shutdown_condition:
+        return {
+            "decision": "Immediate shutdown",
+            "priority": "P1",
+            "human_approval_required": True,
+        }
+
+    if failure_probability >= 0.75:
+        return {
+            "decision": "Urgent maintenance",
+            "priority": "P2",
+            "human_approval_required": True,
+        }
+
+    if (
+        health_status in {"Poor", "Critical"}
+        or anomaly_detected
+        or failure_probability >= 0.50
+    ):
+        return {
+            "decision": "Plan maintenance",
+            "priority": "P3",
+            "human_approval_required": False,
+        }
+
+    return {
+        "decision": "Continue with monitoring",
+        "priority": "P4",
+        "human_approval_required": False,
+    }
+
+
 class MaintenanceAdvisor:
-
-    def recommend(self, data):
-
-        if data.temperature > 90:
-            return {
-                "recommendation":
-                    "Critical temperature detected. Stop the machine immediately and inspect the cooling system.",
-                "priority": "Critical"
-            }
-
-        if data.vibration > 5:
-            return {
-                "recommendation":
-                    "High vibration detected. Inspect bearings, shaft alignment and rotating components.",
-                "priority": "High"
-            }
-
-        if data.pressure > 20:
-            return {
-                "recommendation":
-                    "Pressure exceeds safe operating range. Inspect valves and pressure relief system.",
-                "priority": "High"
-            }
-
-        if data.runtime_hours > 5000:
-            return {
-                "recommendation":
-                    "Schedule preventive maintenance based on operating hours.",
-                "priority": "Medium"
-            }
+    def recommend(self, request):
+        failure_mode = determine_failure_mode(request)
+        priority = determine_maintenance_priority(
+            request=request,
+            anomaly_detected=False,
+            failure_probability=0.0,
+        )
+        recommendations = build_recommendations(
+            request=request,
+            failure_mode=failure_mode,
+            maintenance_priority=priority,
+        )
 
         return {
-            "recommendation":
-                "Equipment is operating within normal parameters.",
-            "priority": "Low"
+            "recommendation": recommendations[0],
+            "priority": priority,
+            "maintenance_priority": priority,
+            "inspection_recommendation": recommendations[0],
+            "replacement_recommendation": (
+                "Replace the bearing if inspection confirms degradation."
+                if failure_mode == "Advanced bearing failure"
+                else "No replacement is recommended from the current readings."
+            ),
+            "recommendations": recommendations,
         }

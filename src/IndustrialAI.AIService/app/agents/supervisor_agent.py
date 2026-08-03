@@ -250,11 +250,14 @@ class SupervisorAgent:
         """
 
         evidence: dict[str, Any] = {
+            "read_sensor": None,
             "sensor_readings": None,
             "equipment_health": None,
+            "predict_failure": None,
             "failure_prediction": None,
             "forecast": None,
             "maintenance_history": None,
+            "search_knowledge": None,
             "knowledge_evidence": None,
         }
 
@@ -287,12 +290,16 @@ class SupervisorAgent:
             if evidence_key is None:
                 continue
 
-            evidence[evidence_key] = {
+            evidence_item = {
                 "status": result.status,
                 "tool_name": result.tool_name,
                 "output": result.output,
                 "error": result.error,
             }
+            evidence[evidence_key] = evidence_item
+
+            if result.tool_name in evidence:
+                evidence[result.tool_name] = evidence_item
 
         return evidence
 

@@ -45,7 +45,32 @@ class ReadSensorTool(BaseTool):
         if inspect.isawaitable(readings):
             readings = await readings
 
+        if isinstance(readings, dict) and "readings" in readings:
+            history = await self._get_history(machine_id)
+
+            if history is not None:
+                readings["history"] = history
+
+            return readings
+
+        history = await self._get_history(machine_id)
+
         return {
             "machine_id": machine_id,
             "readings": readings,
+            "history": history,
         }
+
+    async def _get_history(
+        self,
+        machine_id: str,
+    ) -> list[dict] | None:
+        if not hasattr(self._sensor_service, "get_historical_readings"):
+            return None
+
+        history = self._sensor_service.get_historical_readings(machine_id)
+
+        if inspect.isawaitable(history):
+            history = await history
+
+        return history

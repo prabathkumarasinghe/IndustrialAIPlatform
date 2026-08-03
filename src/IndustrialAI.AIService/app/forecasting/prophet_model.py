@@ -1,31 +1,16 @@
-import pandas as pd
-from prophet import Prophet
+from app.forecasting.forecast import ForecastService
 
 
 class ProphetModel:
+    def __init__(self) -> None:
+        self._forecast_service = ForecastService()
 
-    def forecast(self, values: list[float], periods: int):
-
-        df = pd.DataFrame({
-            "ds": pd.date_range(
-                start="2024-01-01",
-                periods=len(values),
-                freq="D"
-            ),
-            "y": values
-        })
-
-        model = Prophet(
-            daily_seasonality=False,
-            weekly_seasonality=True
+    def forecast(
+        self,
+        values: list[float],
+        periods: int,
+    ) -> list[float]:
+        return self._forecast_service.predict(
+            values=values,
+            periods=periods,
         )
-
-        model.fit(df)
-
-        future = model.make_future_dataframe(periods=periods)
-
-        forecast = model.predict(future)
-
-        result = forecast.tail(periods)["yhat"].round(2).tolist()
-
-        return result

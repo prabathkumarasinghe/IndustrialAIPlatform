@@ -3,6 +3,11 @@ import os
 from dotenv import load_dotenv
 
 from app.clients.rag_client import EnterpriseRagClient
+from app.services.equipment_health_service import EquipmentHealthService
+from app.services.forecast_service import ForecastService
+from app.services.maintenance_service import MaintenanceService
+from app.services.prediction_service import PredictionService
+from app.services.sensor_service import SensorService
 from app.tools.base_tool import BaseTool
 from app.tools.equipment_health_tool import EquipmentHealthTool
 from app.tools.forecast_tool import ForecastTool
@@ -117,6 +122,8 @@ def create_tool_registry() -> ToolRegistry:
     Create and configure the Industrial AI tool registry.
     """
 
+    from app.services.azure_openai_service import AzureOpenAIService
+
     rag_client = EnterpriseRagClient(
         base_url=os.getenv(
             "ENTERPRISE_RAG_BASE_URL",
@@ -133,17 +140,36 @@ def create_tool_registry() -> ToolRegistry:
         ),
     )
 
+    sensor_service = SensorService()
+    equipment_health_service = EquipmentHealthService()
+    prediction_service = PredictionService()
+    forecast_service = ForecastService()
+    maintenance_service = MaintenanceService()
+    openai_service = AzureOpenAIService()
+
     registry = ToolRegistry(
         tools=[
-            ReadSensorTool(),
-            EquipmentHealthTool(),
-            PredictFailureTool(),
-            ForecastTool(),
+            ReadSensorTool(
+                sensor_service=sensor_service,
+            ),
+            EquipmentHealthTool(
+                health_service=equipment_health_service,
+            ),
+            PredictFailureTool(
+                prediction_service=prediction_service,
+            ),
+            ForecastTool(
+                forecast_service=forecast_service,
+            ),
             SearchKnowledgeTool(
                 rag_client=rag_client,
             ),
-            MaintenanceHistoryTool(),
-            GenerateReportTool(),
+            MaintenanceHistoryTool(
+                maintenance_service=maintenance_service,
+            ),
+            GenerateReportTool(
+                openai_service=openai_service,
+            ),
         ]
     )
 

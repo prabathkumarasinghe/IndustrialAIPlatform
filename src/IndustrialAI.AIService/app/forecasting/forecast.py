@@ -1,15 +1,18 @@
-from app.forecasting.prophet_model import ProphetModel
-
-
 class ForecastService:
+    def predict(
+        self,
+        values: list[float],
+        periods: int,
+    ) -> list[float]:
+        if not values:
+            return [0.0 for _ in range(periods)]
 
-    def __init__(self):
-        self.model = ProphetModel()
+        if len(values) == 1:
+            return [round(values[0], 2) for _ in range(periods)]
 
-    def predict(self, values, periods):
+        slope = (values[-1] - values[0]) / (len(values) - 1)
 
-        forecast = self.model.forecast(values, periods)
-
-        return {
-            "forecast": forecast
-        }
+        return [
+            round(values[-1] + slope * hour, 2)
+            for hour in range(1, periods + 1)
+        ]

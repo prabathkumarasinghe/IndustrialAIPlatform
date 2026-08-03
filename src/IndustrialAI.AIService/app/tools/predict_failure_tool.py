@@ -1,4 +1,3 @@
-import inspect
 from typing import Any
 
 from app.agents.models import AgentContext, ToolDefinition
@@ -8,7 +7,10 @@ from app.tools.base_tool import BaseTool
 
 
 class PredictFailureTool(BaseTool):
-    def __init__(self, prediction_service: PredictionService) -> None:
+    def __init__(
+        self,
+        prediction_service: PredictionService,
+    ) -> None:
         self._prediction_service = prediction_service
 
     @property
@@ -22,7 +24,8 @@ class PredictFailureTool(BaseTool):
             input_schema={
                 "type": "object",
                 "properties": {
-                    "machine_id": {"type": "string"}
+                    "machine_id": {"type": "string"},
+                    "sensor_readings": {"type": "object"},
                 },
                 "required": ["machine_id"],
             },
@@ -33,58 +36,64 @@ class PredictFailureTool(BaseTool):
         arguments: dict[str, Any],
         context: AgentContext,
     ) -> dict[str, Any]:
-        machine_id = arguments.get("machine_id") or context.machine_id
+        machine_id = (
+            arguments.get("machine_id")
+            or context.machine_id
+        )
+
+        sensor_output = (
+            arguments.get("sensor_readings")
+            or self._get_evidence(context, "read_sensor")
+            or self._get_evidence(context, "sensor_readings")
+            or {}
+        )
+
+        readings = sensor_output.get(
+            "readings",
+            sensor_output,
+        )
 
         if not machine_id:
-            raise ValueError("machine_id is required")
-
-        sensor_output = self._find_previous_result(
-            context,
-            "read_sensor",
-        )
-
-        sensor_readings = (
-            sensor_output.get("readings")
-            if sensor_output
-            else None
-        )
-
-        if hasattr(self._prediction_service, "predict_failure"):
-            prediction = self._prediction_service.predict_failure(
-                machine_id=machine_id,
-                sensor_readings=sensor_readings,
-            )
-        else:
-            sensor_readings = sensor_readings or {}
-            prediction = self._prediction_service.predict(
-                PredictionRequest(
-                    machine_id=machine_id,
-                    temperature=float(
-                        sensor_readings.get("temperature", 0.0)
-                    ),
-                    vibration=float(
-                        sensor_readings.get("vibration", 0.0)
-                    ),
-                    pressure=float(
-                        sensor_readings.get("pressure", 0.0)
-                    ),
-                    runtime_hours=float(
-                        sensor_readings.get("runtime_hours", 0.0)
-                    ),
-                )
+            raise ValueError(
+                "Machine ID is required."
             )
 
-        if inspect.isawaitable(prediction):
-            prediction = await prediction
+        if not readings:
+            raise ValueError(
+                "Sensor readings are required for prediction."
+            )
 
-        return prediction
+        request = PredictionRequest(
+            machine_id=machine_id,
+            temperature=float(readings["temperature"]),
+            vibration=float(readings["vibration"]),
+            pressure=float(readings["pressure"]),
+            rpm=float(readings["rpm"]),
+            humidity=readings.get("humidity"),
+            flow_rate=readings.get("flow_rate"),
+            motor_temperature=readings.get(
+                "motor_temperature"
+            ),
+        )
+
+        result = self._prediction_service.predict(
+            request
+        )
+
+        return result.model_dump()
 
     @staticmethod
-    def _find_previous_result(
+    def _get_evidence(
         context: AgentContext,
-        tool_name: str,
+        key: str,
     ) -> dict[str, Any] | None:
+        evidence = getattr(context, "evidence", None)
+
+        if isinstance(evidence, dict) and evidence.get(key):
+            return evidence[key]
+
         for result in reversed(context.tool_results):
-            if result.tool_name == tool_name and result.status == "success":
+            if result.tool_name == key and result.status == "success":
                 return result.output
+
         return None

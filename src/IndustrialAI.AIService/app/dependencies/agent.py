@@ -65,13 +65,13 @@ def get_supervisor_agent() -> SupervisorAgent:
 
     tools = [
         ReadSensorTool(
-            sensor_service
-        ),
-        PredictFailureTool(
-            prediction_service
+            sensor_service=sensor_service
         ),
         EquipmentHealthTool(
-            health_service
+            health_service=health_service
+        ),
+        PredictFailureTool(
+            prediction_service=prediction_service
         ),
         ForecastTool(
             forecast_service

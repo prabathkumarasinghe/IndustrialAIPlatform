@@ -2,5 +2,6 @@ from pydantic import BaseModel
 
 
 class RemainingLifeResponse(BaseModel):
-    remaining_useful_life: int
-    unit: str
+    estimated_hours: float | None = None
+    range_text: str
+    confidence: float
