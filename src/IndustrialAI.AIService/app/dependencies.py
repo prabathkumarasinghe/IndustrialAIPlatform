@@ -1,11 +1,15 @@
 import os
-from functools import lru_cache
 
 from dotenv import load_dotenv
 
 from app.agents.memory import ConversationMemory
+from app.agents.models import AgentContext
 from app.agents.planner import AgentPlanner
-from app.agents.reasoning import ReasoningService
+from app.agents.knowledge_agent import KnowledgeAgent
+from app.agents.maintenance_agent import MaintenanceAgent
+from app.agents.prediction_agent import PredictionAgent
+from app.agents.reporting_agent import ReportingAgent
+from app.agents.sensor_agent import SensorAgent
 from app.agents.supervisor_agent import SupervisorAgent
 from app.agents.tool_registry import ToolRegistry
 from app.clients.rag_client import EnterpriseRagClient
@@ -26,6 +30,8 @@ from app.tools.search_knowledge_tool import SearchKnowledgeTool
 
 load_dotenv()
 
+supervisor_agent: SupervisorAgent | None = None
+
 
 def get_required_env(name: str) -> str:
     value = os.getenv(name)
@@ -38,8 +44,21 @@ def get_required_env(name: str) -> str:
     return value.strip()
 
 
-@lru_cache
-def get_supervisor_agent() -> SupervisorAgent:
+def create_execution_context(
+    conversation_id: str,
+    machine_id: str | None,
+    user_message: str,
+) -> AgentContext:
+    return AgentContext(
+        conversation_id=conversation_id,
+        machine_id=machine_id,
+        user_message=user_message,
+        evidence={},
+        metadata={},
+    )
+
+
+def _create_supervisor_agent() -> SupervisorAgent:
     sensor_service = SensorService()
     prediction_service = PredictionService()
     health_service = EquipmentHealthService()
@@ -77,42 +96,95 @@ def get_supervisor_agent() -> SupervisorAgent:
         ),
     )
 
-    tools = [
-        ReadSensorTool(
-            sensor_service=sensor_service
-        ),
-        EquipmentHealthTool(
-            health_service=health_service
-        ),
-        PredictFailureTool(
-            prediction_service=prediction_service
-        ),
-        ForecastTool(
-            forecast_service
-        ),
-        SearchKnowledgeTool(
-            rag_client
-        ),
-        MaintenanceHistoryTool(
-            maintenance_service
-        ),
-        GenerateReportTool(
-            openai_service
-        ),
-    ]
+    read_sensor_tool = ReadSensorTool(
+        sensor_service=sensor_service
+    )
+    equipment_health_tool = EquipmentHealthTool(
+        health_service=health_service
+    )
+    predict_failure_tool = PredictFailureTool(
+        prediction_service=prediction_service
+    )
+    forecast_tool = ForecastTool(
+        forecast_service
+    )
+    search_knowledge_tool = SearchKnowledgeTool(
+        rag_client
+    )
+    maintenance_history_tool = MaintenanceHistoryTool(
+        maintenance_service
+    )
+    generate_report_tool = GenerateReportTool(
+        openai_service
+    )
 
     registry = ToolRegistry(
-        tools
+        [
+            read_sensor_tool,
+            equipment_health_tool,
+            predict_failure_tool,
+            forecast_tool,
+            search_knowledge_tool,
+            maintenance_history_tool,
+            generate_report_tool,
+        ]
     )
+
+    if forecast_tool is None:
+        raise RuntimeError(
+            "ForecastTool was not created."
+        )
+
+    if registry.get("forecast") is not forecast_tool:
+        raise RuntimeError(
+            "ForecastTool is not registered as 'forecast'."
+        )
 
     planner = AgentPlanner(
         openai_service=openai_service,
         tool_registry=registry,
     )
 
+    memory = ConversationMemory()
+
+    sensor_agent = SensorAgent(
+        read_sensor_tool=read_sensor_tool,
+        equipment_health_tool=equipment_health_tool,
+    )
+
+    prediction_agent = PredictionAgent(
+        predict_failure_tool=predict_failure_tool,
+        forecast_tool=forecast_tool,
+    )
+
+    knowledge_agent = KnowledgeAgent(
+        search_knowledge_tool=search_knowledge_tool,
+    )
+
+    maintenance_agent = MaintenanceAgent(
+        maintenance_history_tool=maintenance_history_tool,
+    )
+
+    reporting_agent = ReportingAgent(
+        generate_report_tool=generate_report_tool,
+    )
+
     return SupervisorAgent(
         planner=planner,
-        tool_registry=registry,
-        memory=ConversationMemory(),
-        reasoning_service=ReasoningService(),
+        memory=memory,
+        sensor_agent=sensor_agent,
+        prediction_agent=prediction_agent,
+        knowledge_agent=knowledge_agent,
+        maintenance_agent=maintenance_agent,
+        reporting_agent=reporting_agent,
+        context_factory=create_execution_context,
     )
+
+
+def get_supervisor_agent() -> SupervisorAgent:
+    global supervisor_agent
+
+    if supervisor_agent is None:
+        supervisor_agent = _create_supervisor_agent()
+
+    return supervisor_agent

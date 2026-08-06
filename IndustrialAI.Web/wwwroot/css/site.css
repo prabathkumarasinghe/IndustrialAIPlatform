@@ -563,4 +563,88 @@ textarea {
         align-items: flex-start;
         flex-direction: column;
     }
+
+    .agent-chip {
+        display: inline-flex;
+        align-items: center;
+        padding: 8px 12px;
+        border: 1px solid #b7c5ff;
+        border-radius: 999px;
+        color: #233fa8;
+        background: #e8edff;
+        font-size: 0.82rem;
+        font-weight: 750;
+        text-transform: capitalize;
+    }
+
+    .status-warning {
+        color: var(--warning-text);
+        background: var(--warning-background);
+    }
+
+    .panel-divider {
+        height: 1px;
+        margin: 24px 0;
+        background: var(--border);
+    }
+
+    .compact-header {
+        margin-bottom: 14px;
+    }
+
+    .agent-execution-card {
+        border-left: 4px solid var(--primary);
+    }
+
+    .agent-step-number {
+        color: #ffffff;
+        background: var(--primary);
+    }
+
+    .agent-tools {
+        display: grid;
+        gap: 10px;
+        margin-top: 16px;
+        padding: 14px;
+        border-radius: 10px;
+        background: var(--surface-soft);
+    }
+
+    .agent-tools-label {
+        color: var(--text-secondary);
+        font-size: 0.8rem;
+        font-weight: 700;
+        text-transform: uppercase;
+    }
+
+    .nested-tool-list {
+        display: grid;
+        gap: 10px;
+        margin-top: 14px;
+    }
+
+    .nested-tool-card {
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-soft);
+    }
+
+    .nested-tool-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        text-transform: capitalize;
+    }
+
+    .empty-message {
+        margin: 0;
+        color: var(--text-secondary);
+    }
+
+    .empty-state-panel {
+        color: var(--text-secondary);
+        text-align: center;
+    }
 }

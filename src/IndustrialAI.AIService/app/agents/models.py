@@ -1,4 +1,5 @@
 from typing import Any
+from dataclasses import dataclass, field
 
 from pydantic import BaseModel, Field
 
@@ -56,6 +57,19 @@ class ToolResult(BaseModel):
     error: str | None = None
 
 
+@dataclass
+class AgentExecutionContext:
+    conversation_id: str
+    machine_id: str | None
+    user_message: str
+    evidence: dict[str, Any] = field(
+        default_factory=dict
+    )
+    metadata: dict[str, Any] = field(
+        default_factory=dict
+    )
+
+
 class AgentContext(BaseModel):
     """
     Stores the complete state of an agent conversation.
@@ -76,6 +90,10 @@ class AgentContext(BaseModel):
     tenant_id: str | None = None
 
     metadata: dict[str, Any] = Field(
+        default_factory=dict
+    )
+
+    evidence: dict[str, Any] = Field(
         default_factory=dict
     )
 

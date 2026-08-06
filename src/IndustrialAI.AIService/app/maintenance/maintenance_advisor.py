@@ -8,7 +8,7 @@ def determine_failure_mode(
         request.temperature > 90
         and request.vibration > 10
     ):
-        return "Advanced bearing failure"
+        return "Severe bearing degradation indicators"
 
     if (
         request.temperature > 85
@@ -96,7 +96,10 @@ def build_recommendations(
             "Inspect the suction line for blockage or cavitation."
         )
 
-    if failure_mode == "Advanced bearing failure":
+    if failure_mode in {
+        "Advanced bearing failure",
+        "Severe bearing degradation indicators",
+    }:
         recommendations.append(
             "Replace the bearing if inspection confirms degradation."
         )
@@ -191,6 +194,10 @@ def determine_action(
             "decision": "Immediate shutdown",
             "priority": "P1",
             "human_approval_required": True,
+            "required_reviewer": (
+                "Authorised maintenance engineer or supervisor"
+            ),
+            "restart_approval_required": True,
         }
 
     if failure_probability >= 0.75:
@@ -198,6 +205,10 @@ def determine_action(
             "decision": "Urgent maintenance",
             "priority": "P2",
             "human_approval_required": True,
+            "required_reviewer": (
+                "Authorised maintenance engineer or supervisor"
+            ),
+            "restart_approval_required": True,
         }
 
     if (
@@ -209,13 +220,58 @@ def determine_action(
             "decision": "Plan maintenance",
             "priority": "P3",
             "human_approval_required": False,
+            "required_reviewer": None,
+            "restart_approval_required": False,
         }
 
     return {
         "decision": "Continue with monitoring",
         "priority": "P4",
         "human_approval_required": False,
+        "required_reviewer": None,
+        "restart_approval_required": False,
     }
+
+
+def build_required_spare_parts(
+    failure_mode: str | None,
+    maintenance_priority: str,
+) -> list[str]:
+    if (
+        maintenance_priority.startswith("P1")
+        or failure_mode in {
+            "Advanced bearing failure",
+            "Bearing degradation",
+            "Severe bearing degradation indicators",
+            "Bearing wear, imbalance, or misalignment",
+        }
+    ):
+        return [
+            "Drive-end bearing",
+            "Approved bearing lubricant",
+            "Bearing seals",
+        ]
+
+    return []
+
+
+def estimate_downtime_hours(
+    required_spare_parts: list[str],
+    maintenance_priority: str,
+) -> float | None:
+    if (
+        required_spare_parts
+        and maintenance_priority.startswith("P1")
+    ):
+        return 3
+
+    if (
+        required_spare_parts
+        and maintenance_priority.startswith("P2")
+    ):
+        return 6
+
+    return None
 
 
 class MaintenanceAdvisor:
@@ -239,8 +295,15 @@ class MaintenanceAdvisor:
             "inspection_recommendation": recommendations[0],
             "replacement_recommendation": (
                 "Replace the bearing if inspection confirms degradation."
-                if failure_mode == "Advanced bearing failure"
+                if failure_mode in {
+                    "Advanced bearing failure",
+                    "Severe bearing degradation indicators",
+                }
                 else "No replacement is recommended from the current readings."
             ),
             "recommendations": recommendations,
+            "required_spare_parts": build_required_spare_parts(
+                failure_mode=failure_mode,
+                maintenance_priority=priority,
+            ),
         }

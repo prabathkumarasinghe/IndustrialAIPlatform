@@ -43,12 +43,25 @@ def calculate_health_score(
         score -= 20
         issues.append("Critical motor temperature.")
     elif motor_temperature > 90:
-        score -= 10
+        if not (temperature > 90 or vibration > 10):
+            score -= 10
         issues.append("Elevated motor temperature.")
 
     if motor_current > 80:
         score -= 10
         issues.append("High motor current.")
+
+    if temperature > 90:
+        score -= 10
+        issues.append(
+            "Bearing temperature exceeds the shutdown threshold."
+        )
+
+    if vibration > 10:
+        score -= 10
+        issues.append(
+            "Vibration exceeds the shutdown threshold."
+        )
 
     if overdue_maintenance:
         score -= 10

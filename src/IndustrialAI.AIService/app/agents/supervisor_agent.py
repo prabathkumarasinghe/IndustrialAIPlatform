@@ -1,35 +1,75 @@
 import logging
+import re
 from typing import Any
 from uuid import uuid4
 
-from app.agents.memory import ConversationMemory
-from app.agents.models import AgentContext, ToolResult
-from app.agents.planner import AgentPlanner
-from app.agents.reasoning import ReasoningService
-from app.agents.tool_registry import ToolRegistry
-from app.schemas.agent_schema import (
+from app.agents.models import AgentContext
+from app.models.agent_models import (
     AgentChatRequest,
     AgentChatResponse,
-    ToolExecutionDto,
+    SpecializedAgentExecution,
 )
 
+
 logger = logging.getLogger(__name__)
+
+
+AGENT_EXECUTION_ORDER = (
+    "sensor_agent",
+    "prediction_agent",
+    "knowledge_agent",
+    "maintenance_agent",
+    "reporting_agent",
+)
+
+EVIDENCE_AGENTS = {
+    "sensor_agent",
+    "prediction_agent",
+    "knowledge_agent",
+    "maintenance_agent",
+}
+
+
+def extract_machine_id(
+    message: str,
+) -> str | None:
+    match = re.search(
+        r"\b[A-Za-z]+-\d+\b",
+        message,
+        flags=re.IGNORECASE,
+    )
+
+    return (
+        match.group(0).upper()
+        if match
+        else None
+    )
 
 
 class SupervisorAgent:
     def __init__(
         self,
-        planner: AgentPlanner,
-        tool_registry: ToolRegistry,
-        memory: ConversationMemory,
-        reasoning_service: ReasoningService,
+        planner: Any,
+        memory: Any,
+        sensor_agent: Any,
+        prediction_agent: Any,
+        knowledge_agent: Any,
+        maintenance_agent: Any,
+        reporting_agent: Any,
+        context_factory: Any,
     ) -> None:
         self._planner = planner
-        self._tool_registry = tool_registry
         self._memory = memory
-        self._reasoning_service = reasoning_service
+        self._agents = {
+            "sensor_agent": sensor_agent,
+            "prediction_agent": prediction_agent,
+            "knowledge_agent": knowledge_agent,
+            "maintenance_agent": maintenance_agent,
+            "reporting_agent": reporting_agent,
+        }
+        self._context_factory = context_factory
 
-    async def run(
+    async def execute(
         self,
         request: AgentChatRequest,
     ) -> AgentChatResponse:
@@ -38,393 +78,313 @@ class SupervisorAgent:
             or str(uuid4())
         )
 
-        previous_context = await self._memory.get(
-            conversation_id
-        )
-
         machine_id = (
             request.machine_id
-            or self._reasoning_service.extract_machine_id(
-                request.message
-            )
-            or (
-                previous_context.machine_id
-                if previous_context
-                else None
-            )
+            or extract_machine_id(request.message)
         )
 
-        context = AgentContext(
+        if not machine_id:
+            raise ValueError(
+                "A machine ID is required."
+            )
+
+        context = self._context_factory(
             conversation_id=conversation_id,
-            user_message=request.message,
             machine_id=machine_id,
-            metadata={
-                "previous_tool_results": (
-                    len(previous_context.tool_results)
-                    if previous_context
-                    else 0
+            user_message=request.message,
+        )
+        context.evidence = {}
+        context.metadata = {}
+
+        plan = await self._planner.create_multi_agent_plan(
+            message=request.message,
+            machine_id=machine_id,
+        )
+        self._ensure_evidence_agent(
+            plan
+        )
+        ordered_agents = self._order_agents(
+            plan.agents
+        )
+
+        context.metadata["multi_agent_plan"] = plan
+        context.metadata["agent_execution_order"] = (
+            ordered_agents
+        )
+
+        agent_executions: list[
+            SpecializedAgentExecution
+        ] = []
+
+        for agent_name in ordered_agents:
+            agent = self._agents.get(agent_name)
+
+            if agent is None:
+                agent_executions.append(
+                    SpecializedAgentExecution(
+                        agent_name=agent_name,
+                        status="failed",
+                        summary="Agent is not registered.",
+                        tools_used=[],
+                        tool_executions=[],
+                        output=None,
+                        error=(
+                            f"Agent '{agent_name}' is not registered."
+                        ),
+                    )
                 )
-            },
-        )
-
-        objective = self._reasoning_service.build_objective(
-            request.message
-        )
-
-        context.plan = await self._planner.create_plan(
-            user_message=request.message,
-            machine_id=machine_id,
-            objective=objective,
-        )
-
-        # -------------------------------------------------
-        # 1. Execute all evidence-producing tools first
-        # -------------------------------------------------
-
-        for step in context.plan.steps:
-            if step.tool_name == "generate_report":
                 continue
 
-            await self._execute_step(
-                tool_name=step.tool_name,
-                arguments=step.arguments,
-                context=context,
+            try:
+                if agent_name == "prediction_agent":
+                    result = await agent.execute(
+                        machine_id=machine_id,
+                        user_message=request.message,
+                        context=context,
+                        include_forecast=plan.include_forecast,
+                    )
+
+                elif agent_name == "reporting_agent":
+                    citations = self._extract_citations(
+                        context.evidence
+                    )
+
+                    result = await agent.execute(
+                        machine_id=machine_id,
+                        user_message=request.message,
+                        context=context,
+                        citations=citations,
+                    )
+
+                else:
+                    result = await agent.execute(
+                        machine_id=machine_id,
+                        user_message=request.message,
+                        context=context,
+                    )
+
+                agent_executions.append(result)
+
+            except Exception as exception:
+                logger.exception(
+                    "Specialized agent '%s' failed.",
+                    agent_name,
+                )
+
+                agent_executions.append(
+                    SpecializedAgentExecution(
+                        agent_name=agent_name,
+                        status="failed",
+                        summary="Agent execution failed.",
+                        tools_used=[],
+                        tool_executions=[],
+                        output=None,
+                        error=str(exception),
+                    )
+                )
+
+        context.metadata["agent_executions"] = agent_executions
+
+        report_execution = next(
+            (
+                execution
+                for execution in reversed(
+                    agent_executions
+                )
+                if execution.agent_name
+                == "reporting_agent"
+                and execution.status == "success"
+            ),
+            None,
+        )
+
+        answer = self._extract_answer(
+            report_execution
+        )
+
+        agents_used = [
+            execution.agent_name
+            for execution in agent_executions
+            if execution.status == "success"
+        ]
+
+        tool_executions = [
+            tool_execution
+            for agent_execution in agent_executions
+            for tool_execution in (
+                agent_execution.tool_executions
             )
+        ]
 
-        # -------------------------------------------------
-        # 2. Collect evidence from the executed tools
-        # -------------------------------------------------
+        tools_used = list(dict.fromkeys(
+            execution.tool_name
+            for execution in tool_executions
+            if execution.status == "success"
+        ))
 
-        evidence = self._collect_evidence(
-            context
-        )
-
-        # -------------------------------------------------
-        # 3. Extract verified citations returned by RAG
-        # -------------------------------------------------
-
-        citations = self._extract_citations(
-            context
-        )
-
-        context.metadata["evidence"] = evidence
-        context.metadata["citations"] = citations
-
-        # -------------------------------------------------
-        # 4. Execute GenerateReportTool last
-        # -------------------------------------------------
-
-        await self._execute_report_tool(
-            user_question=request.message,
-            machine_id=machine_id,
-            evidence=evidence,
-            citations=citations,
+        await self._save_memory(
             context=context,
-        )
-
-        # Save the complete context, including evidence,
-        # citations and final report.
-        await self._memory.save(
-            context
-        )
-
-        final_answer = self._extract_final_answer(
-            context
+            answer=answer,
         )
 
         return AgentChatResponse(
             conversation_id=conversation_id,
-            answer=final_answer,
-            machine_id=context.machine_id,
-            tools_used=[
-                result.tool_name
-                for result in context.tool_results
-            ],
-            executions=[
-                ToolExecutionDto(
-                    tool_name=result.tool_name,
-                    status=result.status,
-                    output=result.output,
-                    error=result.error,
-                )
-                for result in context.tool_results
-            ],
+            answer=answer,
+            machine_id=machine_id,
+            agents_used=agents_used,
+            tools_used=tools_used,
+            agent_executions=agent_executions,
+            executions=tool_executions,
         )
 
-    async def _execute_step(
+    async def run(
         self,
-        tool_name: str,
-        arguments: dict[str, Any],
-        context: AgentContext,
-    ) -> None:
-        try:
-            tool = self._tool_registry.get(
-                tool_name
-            )
-
-            output = await tool.execute(
-                arguments=arguments,
-                context=context,
-            )
-
-            context.tool_results.append(
-                ToolResult(
-                    tool_name=tool_name,
-                    status="success",
-                    output=output,
-                )
-            )
-
-        except Exception as exception:
-            logger.exception(
-                "Tool execution failed: %s",
-                tool_name,
-            )
-
-            context.tool_results.append(
-                ToolResult(
-                    tool_name=tool_name,
-                    status="failed",
-                    output=None,
-                    error=str(exception),
-                )
-            )
-
-    async def _execute_report_tool(
-        self,
-        user_question: str,
-        machine_id: str | None,
-        evidence: dict[str, Any],
-        citations: list[dict[str, Any]],
-        context: AgentContext,
-    ) -> None:
-        try:
-            report_tool = self._tool_registry.get(
-                "generate_report"
-            )
-
-            report_arguments = {
-                "user_question": user_question,
-                "machine_id": machine_id,
-                "evidence": evidence,
-                "citations": citations,
-            }
-
-            final_result = await report_tool.execute(
-                arguments=report_arguments,
-                context=context,
-            )
-
-            context.tool_results.append(
-                ToolResult(
-                    tool_name="generate_report",
-                    status="success",
-                    output=final_result,
-                )
-            )
-
-        except Exception as exception:
-            logger.exception(
-                "GenerateReportTool execution failed."
-            )
-
-            context.tool_results.append(
-                ToolResult(
-                    tool_name="generate_report",
-                    status="failed",
-                    output=None,
-                    error=str(exception),
-                )
-            )
-
-            # A final report is required to complete the request.
-            raise
+        request: AgentChatRequest,
+    ) -> AgentChatResponse:
+        return await self.execute(request)
 
     @staticmethod
-    def _collect_evidence(
-        context: AgentContext,
-    ) -> dict[str, Any]:
-        """
-        Convert raw tool results into the evidence structure expected
-        by GenerateReportTool.
-        """
+    def _order_agents(
+        agents: list[str],
+    ) -> list[str]:
+        requested_agents = list(
+            dict.fromkeys(agents)
+        )
+        known_agents = [
+            agent_name
+            for agent_name in AGENT_EXECUTION_ORDER
+            if agent_name in requested_agents
+        ]
+        unknown_agents = [
+            agent_name
+            for agent_name in requested_agents
+            if agent_name not in AGENT_EXECUTION_ORDER
+        ]
 
-        evidence: dict[str, Any] = {
-            "read_sensor": None,
-            "sensor_readings": None,
-            "equipment_health": None,
-            "predict_failure": None,
-            "failure_prediction": None,
-            "forecast": None,
-            "maintenance_history": None,
-            "search_knowledge": None,
-            "knowledge_evidence": None,
-        }
-
-        tool_to_evidence_key = {
-            "read_sensor": "sensor_readings",
-            "read_sensor_tool": "sensor_readings",
-
-            "equipment_health": "equipment_health",
-            "equipment_health_tool": "equipment_health",
-
-            "predict_failure": "failure_prediction",
-            "failure_prediction": "failure_prediction",
-            "predict_failure_tool": "failure_prediction",
-
-            "forecast": "forecast",
-            "forecast_tool": "forecast",
-
-            "maintenance_history": "maintenance_history",
-            "maintenance_history_tool": "maintenance_history",
-
-            "search_knowledge": "knowledge_evidence",
-            "search_knowledge_tool": "knowledge_evidence",
-        }
-
-        for result in context.tool_results:
-            evidence_key = tool_to_evidence_key.get(
-                result.tool_name
+        if "reporting_agent" not in known_agents:
+            known_agents.append(
+                "reporting_agent"
             )
 
-            if evidence_key is None:
-                continue
+        return [
+            *[
+                agent_name
+                for agent_name in known_agents
+                if agent_name != "reporting_agent"
+            ],
+            *unknown_agents,
+            "reporting_agent",
+        ]
 
-            evidence_item = {
-                "status": result.status,
-                "tool_name": result.tool_name,
-                "output": result.output,
-                "error": result.error,
-            }
-            evidence[evidence_key] = evidence_item
+    @staticmethod
+    def _ensure_evidence_agent(
+        plan: Any,
+    ) -> None:
+        if any(
+            agent_name in EVIDENCE_AGENTS
+            for agent_name in plan.agents
+        ):
+            return
 
-            if result.tool_name in evidence:
-                evidence[result.tool_name] = evidence_item
+        plan.agents.insert(
+            0,
+            "knowledge_agent",
+        )
 
-        return evidence
+    async def _save_memory(
+        self,
+        context: Any,
+        answer: str,
+    ) -> None:
+        context.metadata["answer"] = answer
+
+        if isinstance(context, AgentContext):
+            await self._memory.save(context)
+            return
+
+        await self._memory.save(
+            conversation_id=context.conversation_id,
+            machine_id=context.machine_id,
+            user_message=context.user_message,
+            answer=answer,
+            evidence=context.evidence,
+        )
+
+    @staticmethod
+    def _extract_answer(
+        report_execution: SpecializedAgentExecution | None,
+    ) -> str:
+        if report_execution is None:
+            return (
+                "The investigation completed, but the "
+                "report could not be generated."
+            )
+
+        output = report_execution.output
+
+        if isinstance(output, dict):
+            return (
+                output.get("answer")
+                or output.get("report")
+                or "Investigation completed."
+            )
+
+        if isinstance(output, str):
+            return output
+
+        return "Investigation completed."
 
     @staticmethod
     def _extract_citations(
-        context: AgentContext,
+        evidence: dict[str, Any],
     ) -> list[dict[str, Any]]:
-        """
-        Extract citation metadata only from successful
-        SearchKnowledgeTool results.
+        knowledge = evidence.get(
+            "search_knowledge",
+            {},
+        )
 
-        Citation names and page numbers are never generated here.
-        They are copied directly from the Enterprise RAG response.
-        """
+        if not isinstance(knowledge, dict):
+            return []
+
+        documents = knowledge.get(
+            "documents",
+            [],
+        )
+
+        if not isinstance(documents, list):
+            return []
 
         citations: list[dict[str, Any]] = []
-        seen_citations: set[tuple[Any, Any, Any]] = set()
 
-        knowledge_tool_names = {
-            "search_knowledge",
-            "search_knowledge_tool",
-        }
-
-        for result in context.tool_results:
-            if result.tool_name not in knowledge_tool_names:
+        for document in documents:
+            if not isinstance(document, dict):
                 continue
 
-            if result.status != "success":
-                continue
-
-            if not isinstance(result.output, dict):
-                continue
-
-            raw_citations = result.output.get(
-                "citations"
+            metadata = document.get(
+                "metadata",
+                {},
             )
 
-            # Prefer the explicit citations collection returned
-            # by SearchKnowledgeTool.
-            if isinstance(raw_citations, list):
-                citation_items = raw_citations
-            else:
-                # Backward-compatible fallback when documents contain
-                # citation metadata but no separate citations property.
-                documents = result.output.get(
-                    "documents",
-                    [],
-                )
+            if not isinstance(metadata, dict):
+                metadata = {}
 
-                citation_items = (
-                    documents
-                    if isinstance(documents, list)
-                    else []
-                )
-
-            for item in citation_items:
-                if not isinstance(item, dict):
-                    continue
-
-                document_name = item.get(
+            citations.append({
+                "document_name": document.get(
                     "document_name"
-                )
-
-                if not document_name:
-                    continue
-
-                citation = {
-                    "document_id": (
-                        item.get("document_id")
-                        or item.get("id")
-                    ),
-                    "document_name": document_name,
-                    "page_number": item.get(
-                        "page_number"
-                    ),
-                    "source_url": item.get(
-                        "source_url"
-                    ),
-                    "score": item.get(
-                        "score"
-                    ),
-                }
-
-                citation_key = (
-                    citation["document_id"],
-                    citation["document_name"],
-                    citation["page_number"],
-                )
-
-                if citation_key in seen_citations:
-                    continue
-
-                seen_citations.add(
-                    citation_key
-                )
-
-                citations.append(
-                    citation
-                )
+                ),
+                "page_number": document.get(
+                    "page_number"
+                ),
+                "source_url": document.get(
+                    "source_url"
+                ),
+                "reranker_score": (
+                    metadata.get("reranker_score")
+                    or document.get("reranker_score")
+                ),
+            })
 
         return citations
 
-    @staticmethod
-    def _extract_final_answer(
-        context: AgentContext,
-    ) -> str:
-        for result in reversed(
-            context.tool_results
-        ):
-            if (
-                result.tool_name == "generate_report"
-                and result.status == "success"
-                and isinstance(result.output, dict)
-            ):
-                return str(
-                    result.output.get(
-                        "report",
-                        result.output.get(
-                            "answer",
-                            "Report generation completed.",
-                        ),
-                    )
-                )
 
-        return (
-            "The investigation completed, but no final "
-            "report was generated."
-        )
+MultiAgentSupervisor = SupervisorAgent

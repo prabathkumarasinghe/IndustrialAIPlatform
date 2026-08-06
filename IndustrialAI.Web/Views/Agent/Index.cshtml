@@ -1,17 +1,83 @@
-﻿@model IndustrialAI.Web.Models.AgentChatViewModel
+﻿@using IndustrialAI.Contracts.AI
+
+@model IndustrialAI.Web.Models.AgentChatViewModel
 
 @{
     ViewData["Title"] = "AI Investigation Agent";
+
+    var agentsUsed =
+        Model.Response?.AgentsUsed
+        ?? Array.Empty<string>();
+
+    var agentExecutions =
+        Model.Response?.AgentExecutions
+        ?? Array.Empty<SpecializedAgentExecutionResponse>();
+
+    var toolsUsed =
+        Model.Response?.ToolsUsed
+        ?? Array.Empty<string>();
+
+    var toolExecutions =
+        Model.Response?.Executions
+        ?? Array.Empty<ToolExecutionResponse>();
+
+    var sampleQueries =
+        Model.SampleQueries
+        ?? Array.Empty<string>();
+
+    var allAgentsSuccessful =
+        agentExecutions.All(agent =>
+            string.Equals(
+                agent.Status,
+                "success",
+                StringComparison.OrdinalIgnoreCase)
+            ||
+            string.Equals(
+                agent.Status,
+                "skipped",
+                StringComparison.OrdinalIgnoreCase));
+
+    var allToolsSuccessful =
+        toolExecutions.All(execution =>
+            string.Equals(
+                execution.Status,
+                "success",
+                StringComparison.OrdinalIgnoreCase)
+            ||
+            string.Equals(
+                execution.Status,
+                "skipped",
+                StringComparison.OrdinalIgnoreCase));
+
+    var overallSuccessful =
+        allAgentsSuccessful &&
+        allToolsSuccessful;
+
+    var successfulAgentCount =
+        agentExecutions.Count(agent =>
+            string.Equals(
+                agent.Status,
+                "success",
+                StringComparison.OrdinalIgnoreCase));
+
+    var successfulToolCount =
+        toolExecutions.Count(execution =>
+            string.Equals(
+                execution.Status,
+                "success",
+                StringComparison.OrdinalIgnoreCase));
 }
 
 <section class="page-header">
     <div>
-        <p class="eyebrow">Agentic AI</p>
+        <p class="eyebrow">Multi-Agent AI</p>
+
         <h1>Industrial AI Investigation Agent</h1>
+
         <p class="page-description">
-            Investigate machine conditions using sensor readings,
-            equipment health, failure prediction, maintenance history,
-            Enterprise RAG and AI-generated reports.
+            Investigate machine conditions using specialised AI agents
+            for sensor analysis, failure prediction, knowledge retrieval,
+            maintenance planning and grounded report generation.
         </p>
     </div>
 </section>
@@ -21,11 +87,18 @@
         <div class="panel-header">
             <div>
                 <h2>New investigation</h2>
-                <p>Submit a machine question to the Supervisor Agent.</p>
+
+                <p>
+                    Submit a machine question to the Multi-Agent
+                    Supervisor.
+                </p>
             </div>
         </div>
 
-        <form asp-action="Index" method="post">
+        <form asp-action="Index"
+              method="post"
+              id="investigationForm">
+
             @Html.AntiForgeryToken()
 
             <input type="hidden"
@@ -33,25 +106,32 @@
 
             <div class="form-field">
                 <label asp-for="MachineId"></label>
+
                 <input asp-for="MachineId"
                        class="form-control"
                        placeholder="M-101" />
             </div>
 
             <div class="form-field">
-                <label for="sampleQuery">Sample query</label>
+                <label for="sampleQuery">
+                    Sample query
+                </label>
 
                 <select id="sampleQuery"
                         class="form-control">
+
                     <option value="">
                         Select a sample query
                     </option>
 
-                    @foreach (var query in Model.SampleQueries)
+                    @foreach (var query in sampleQueries)
                     {
-                        <option value="@query">
-                            @query
-                        </option>
+                        if (!string.IsNullOrWhiteSpace(query))
+                        {
+                            <option value="@query">
+                                @query
+                            </option>
+                        }
                     }
                 </select>
             </div>
@@ -61,8 +141,7 @@
 
                 <textarea asp-for="Message"
                           class="form-control investigation-textarea"
-                          rows="7">
-                </textarea>
+                          rows="7"></textarea>
 
                 <span asp-validation-for="Message"
                       class="validation-message">
@@ -71,7 +150,9 @@
 
             <div class="form-actions">
                 <button type="submit"
-                        class="button button-primary">
+                        class="button button-primary"
+                        id="runInvestigationButton">
+
                     Run investigation
                 </button>
             </div>
@@ -88,17 +169,24 @@
     <aside class="panel architecture-panel">
         <div class="panel-header">
             <div>
-                <h2>Request flow</h2>
-                <p>How this investigation is processed.</p>
+                <h2>Multi-agent request flow</h2>
+
+                <p>
+                    How the specialised agents process an investigation.
+                </p>
             </div>
         </div>
 
         <div class="architecture-flow">
             <div class="architecture-item">
                 <span class="architecture-number">1</span>
+
                 <div>
                     <strong>MVC frontend</strong>
-                    <small>Collects the investigation request</small>
+
+                    <small>
+                        Collects the investigation request
+                    </small>
                 </div>
             </div>
 
@@ -106,9 +194,13 @@
 
             <div class="architecture-item">
                 <span class="architecture-number">2</span>
+
                 <div>
                     <strong>IndustrialAI API</strong>
-                    <small>Authentication and API gateway</small>
+
+                    <small>
+                        Authentication and API gateway
+                    </small>
                 </div>
             </div>
 
@@ -116,9 +208,13 @@
 
             <div class="architecture-item">
                 <span class="architecture-number">3</span>
+
                 <div>
-                    <strong>Supervisor Agent</strong>
-                    <small>Plans and selects tools</small>
+                    <strong>Multi-Agent Supervisor</strong>
+
+                    <small>
+                        Selects and coordinates specialised agents
+                    </small>
                 </div>
             </div>
 
@@ -126,9 +222,27 @@
 
             <div class="architecture-item">
                 <span class="architecture-number">4</span>
+
                 <div>
-                    <strong>Tools and RAG</strong>
-                    <small>Collect evidence and generate the report</small>
+                    <strong>Specialised agents</strong>
+
+                    <small>
+                        Sensor, prediction, knowledge and maintenance
+                    </small>
+                </div>
+            </div>
+
+            <div class="architecture-line"></div>
+
+            <div class="architecture-item">
+                <span class="architecture-number">5</span>
+
+                <div>
+                    <strong>Reporting Agent</strong>
+
+                    <small>
+                        Produces the final grounded report
+                    </small>
                 </div>
             </div>
         </div>
@@ -140,15 +254,21 @@
     <section class="result-section">
         <div class="result-header">
             <div>
-                <p class="eyebrow">Investigation result</p>
+                <p class="eyebrow">
+                    Investigation result
+                </p>
+
                 <h2>Machine assessment</h2>
             </div>
 
-            <form asp-action="NewConversation" method="post">
+            <form asp-action="NewConversation"
+                  method="post">
+
                 @Html.AntiForgeryToken()
 
                 <button type="submit"
                         class="button button-secondary">
+
                     New conversation
                 </button>
             </form>
@@ -157,31 +277,73 @@
         <div class="metadata-grid">
             <article class="metadata-card">
                 <span>Conversation ID</span>
-                <strong>@Model.Response.ConversationId</strong>
+
+                <strong>
+                    @(string.IsNullOrWhiteSpace(
+                        Model.Response.ConversationId)
+                        ? "Not available"
+                        : Model.Response.ConversationId)
+                </strong>
             </article>
 
             <article class="metadata-card">
                 <span>Machine ID</span>
+
                 <strong>
-                    @(Model.Response.MachineId ?? "Not specified")
+                    @(string.IsNullOrWhiteSpace(
+                        Model.Response.MachineId)
+                        ? "Not specified"
+                        : Model.Response.MachineId)
+                </strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Agents executed</span>
+
+                <strong>
+                    @agentExecutions.Count
                 </strong>
             </article>
 
             <article class="metadata-card">
                 <span>Tools executed</span>
-                <strong>@Model.Response.ToolsUsed.Count</strong>
+
+                <strong>
+                    @toolExecutions.Count
+                </strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Agents successful</span>
+
+                <strong>
+                    @successfulAgentCount
+                </strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Tools successful</span>
+
+                <strong>
+                    @successfulToolCount
+                </strong>
             </article>
 
             <article class="metadata-card">
                 <span>Execution status</span>
+
                 <strong>
-                    @(Model.Response.Executions.All(
-                        execution =>
-                            execution.Status.Equals(
-                                "success",
-                                StringComparison.OrdinalIgnoreCase))
+                    @(overallSuccessful
                         ? "Successful"
                         : "Completed with errors")
+                </strong>
+            </article>
+
+            <article class="metadata-card">
+                <span>Orchestration type</span>
+
+                <strong>
+                    Multi-Agent
                 </strong>
             </article>
         </div>
@@ -191,108 +353,435 @@
                 <div class="panel-header">
                     <div>
                         <h2>Final AI report</h2>
+
                         <p>
-                            Grounded response generated from the available evidence.
+                            Grounded response generated from evidence
+                            collected by the specialised agents.
                         </p>
                     </div>
                 </div>
 
                 <div class="markdown-report">
-                    @Html.Raw(Model.AnswerHtml)
+                    @if (!string.IsNullOrWhiteSpace(Model.AnswerHtml))
+                    {
+                        @Html.Raw(Model.AnswerHtml)
+                    }
+                    else
+                    {
+                        <p>
+                            No final report was returned.
+                        </p>
+                    }
                 </div>
             </article>
 
             <aside class="panel tools-panel">
                 <div class="panel-header">
                     <div>
-                        <h2>Tools used</h2>
-                        <p>Services selected by the planner.</p>
+                        <h2>Specialised agents</h2>
+
+                        <p>
+                            Agents selected by the Multi-Agent
+                            Supervisor.
+                        </p>
                     </div>
                 </div>
 
-                <div class="tool-chip-list">
-                    @foreach (var tool in Model.Response.ToolsUsed)
-                    {
-                        <span class="tool-chip">
-                            @tool.Replace("_", " ")
-                        </span>
-                    }
+                @if (agentsUsed.Count > 0)
+                {
+                    <div class="tool-chip-list">
+                        @foreach (var agent in agentsUsed)
+                        {
+                            var agentLabel =
+                                string.IsNullOrWhiteSpace(agent)
+                                    ? "unknown agent"
+                                    : agent.Replace("_", " ");
+
+                            <span class="agent-chip">
+                                @agentLabel
+                            </span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="empty-message">
+                        No specialised agents were returned.
+                    </p>
+                }
+
+                <div class="panel-divider"></div>
+
+                <div class="panel-header compact-header">
+                    <div>
+                        <h2>Tools used</h2>
+
+                        <p>
+                            Services executed by the specialised agents.
+                        </p>
+                    </div>
                 </div>
+
+                @if (toolsUsed.Count > 0)
+                {
+                    <div class="tool-chip-list">
+                        @foreach (var tool in toolsUsed)
+                        {
+                            var toolLabel =
+                                string.IsNullOrWhiteSpace(tool)
+                                    ? "unknown tool"
+                                    : tool.Replace("_", " ");
+
+                            <span class="tool-chip">
+                                @toolLabel
+                            </span>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="empty-message">
+                        No tools were returned.
+                    </p>
+                }
             </aside>
         </div>
 
+        @if (agentExecutions.Count > 0)
+        {
+            <section class="execution-section">
+                <div class="section-heading">
+                    <p class="eyebrow">
+                        Multi-agent orchestration
+                    </p>
+
+                    <h2>Specialised agent trace</h2>
+
+                    <p>
+                        Review which agents were selected, their execution
+                        status, responsibilities and tools.
+                    </p>
+                </div>
+
+                <div class="execution-list">
+                    @{
+                        var agentStepNumber = 1;
+                    }
+
+                    @foreach (var agentExecution in agentExecutions)
+                    {
+                        var agentStatus =
+                            agentExecution.Status
+                            ?? "unknown";
+
+                        var agentStatusClass =
+                            string.Equals(
+                                agentStatus,
+                                "success",
+                                StringComparison.OrdinalIgnoreCase)
+                                ? "status-success"
+                                : string.Equals(
+                                    agentStatus,
+                                    "skipped",
+                                    StringComparison.OrdinalIgnoreCase)
+                                    ? "status-warning"
+                                    : "status-failed";
+
+                        var agentName =
+                            string.IsNullOrWhiteSpace(
+                                agentExecution.AgentName)
+                                ? "unknown agent"
+                                : agentExecution.AgentName.Replace(
+                                    "_",
+                                    " ");
+
+                        var agentTools =
+                            agentExecution.ToolsUsed
+                            ?? Array.Empty<string>();
+
+                        var nestedToolExecutions =
+                            agentExecution.ToolExecutions
+                            ?? Array.Empty<ToolExecutionResponse>();
+
+                        <article class="execution-card agent-execution-card">
+                            <div class="execution-header">
+                                <div class="execution-title">
+                                    <span class="step-number agent-step-number">
+                                        @agentStepNumber
+                                    </span>
+
+                                    <div>
+                                        <strong>
+                                            @agentName
+                                        </strong>
+
+                                        <small>
+                                            @(string.IsNullOrWhiteSpace(
+                                                agentExecution.Summary)
+                                                ? "Specialised agent execution"
+                                                : agentExecution.Summary)
+                                        </small>
+                                    </div>
+                                </div>
+
+                                <span class="status-badge @agentStatusClass">
+                                    @agentStatus
+                                </span>
+                            </div>
+
+                            @if (agentTools.Count > 0)
+                            {
+                                <div class="agent-tools">
+                                    <span class="agent-tools-label">
+                                        Tools:
+                                    </span>
+
+                                    <div class="tool-chip-list">
+                                        @foreach (var tool in agentTools)
+                                        {
+                                            var agentToolLabel =
+                                                string.IsNullOrWhiteSpace(tool)
+                                                    ? "unknown tool"
+                                                    : tool.Replace("_", " ");
+
+                                            <span class="tool-chip">
+                                                @agentToolLabel
+                                            </span>
+                                        }
+                                    </div>
+                                </div>
+                            }
+
+                            @if (!string.IsNullOrWhiteSpace(
+                                agentExecution.Error))
+                            {
+                                <div class="alert alert-error">
+                                    @agentExecution.Error
+                                </div>
+                            }
+
+                            @if (agentExecution.Output is not null)
+                            {
+                                <details class="execution-details">
+                                    <summary>
+                                        View agent output
+                                    </summary>
+
+                                    <pre class="json-output">@System.Text.Json.JsonSerializer.Serialize(
+                                        agentExecution.Output,
+                                        new System.Text.Json.JsonSerializerOptions
+                                        {
+                                            WriteIndented = true
+                                        })</pre>
+                                </details>
+                            }
+
+                            @if (nestedToolExecutions.Count > 0)
+                            {
+                                <details class="execution-details">
+                                    <summary>
+                                        View agent tool executions
+                                    </summary>
+
+                                    <div class="nested-tool-list">
+                                        @foreach (
+                                            var nestedTool
+                                            in nestedToolExecutions)
+                                        {
+                                            var nestedStatus =
+                                                nestedTool.Status
+                                                ?? "unknown";
+
+                                            var nestedStatusClass =
+                                                string.Equals(
+                                                    nestedStatus,
+                                                    "success",
+                                                    StringComparison.OrdinalIgnoreCase)
+                                                    ? "status-success"
+                                                    : string.Equals(
+                                                        nestedStatus,
+                                                        "skipped",
+                                                        StringComparison.OrdinalIgnoreCase)
+                                                        ? "status-warning"
+                                                        : "status-failed";
+
+                                            var nestedToolName =
+                                                string.IsNullOrWhiteSpace(
+                                                    nestedTool.ToolName)
+                                                    ? "unknown tool"
+                                                    : nestedTool.ToolName.Replace(
+                                                        "_",
+                                                        " ");
+
+                                            <article class="nested-tool-card">
+                                                <div class="nested-tool-header">
+                                                    <strong>
+                                                        @nestedToolName
+                                                    </strong>
+
+                                                    <span class="status-badge @nestedStatusClass">
+                                                        @nestedStatus
+                                                    </span>
+                                                </div>
+
+                                                @if (!string.IsNullOrWhiteSpace(
+                                                    nestedTool.Error))
+                                                {
+                                                    <div class="alert alert-error">
+                                                        @nestedTool.Error
+                                                    </div>
+                                                }
+
+                                                @if (nestedTool.Output is not null)
+                                                {
+                                                    <details class="execution-details">
+                                                        <summary>
+                                                            View tool output
+                                                        </summary>
+
+                                                        <pre class="json-output">@System.Text.Json.JsonSerializer.Serialize(
+                                                            nestedTool.Output,
+                                                            new System.Text.Json.JsonSerializerOptions
+                                                            {
+                                                                WriteIndented = true
+                                                            })</pre>
+                                                    </details>
+                                                }
+                                            </article>
+                                        }
+                                    </div>
+                                </details>
+                            }
+                        </article>
+
+                        agentStepNumber++;
+                    }
+                </div>
+            </section>
+        }
+        else
+        {
+            <section class="execution-section">
+                <div class="section-heading">
+                    <p class="eyebrow">
+                        Multi-agent orchestration
+                    </p>
+
+                    <h2>Specialised agent trace</h2>
+                </div>
+
+                <div class="panel empty-state-panel">
+                    No specialised agent executions were returned.
+                </div>
+            </section>
+        }
+
         <section class="execution-section">
             <div class="section-heading">
-                <p class="eyebrow">Traceability</p>
-                <h2>Agent execution trace</h2>
+                <p class="eyebrow">
+                    Tool traceability
+                </p>
+
+                <h2>Tool execution trace</h2>
+
                 <p>
-                    Review the execution order, tool status and evidence returned
-                    by each service.
+                    Review the flattened execution order, status and
+                    evidence returned by each service.
                 </p>
             </div>
 
-            <div class="execution-list">
-                @{
-                    var stepNumber = 1;
-                }
+            @if (toolExecutions.Count > 0)
+            {
+                <div class="execution-list">
+                    @{
+                        var toolStepNumber = 1;
+                    }
 
-                @foreach (var execution in Model.Response.Executions)
-                {
-                    var statusClass =
-                        execution.Status.Equals(
-                            "success",
-                            StringComparison.OrdinalIgnoreCase)
-                            ? "status-success"
-                            : "status-failed";
+                    @foreach (var execution in toolExecutions)
+                    {
+                        var executionStatus =
+                            execution.Status
+                            ?? "unknown";
 
-                    <article class="execution-card">
-                        <div class="execution-header">
-                            <div class="execution-title">
-                                <span class="step-number">
-                                    @stepNumber
-                                </span>
+                        var statusClass =
+                            string.Equals(
+                                executionStatus,
+                                "success",
+                                StringComparison.OrdinalIgnoreCase)
+                                ? "status-success"
+                                : string.Equals(
+                                    executionStatus,
+                                    "skipped",
+                                    StringComparison.OrdinalIgnoreCase)
+                                    ? "status-warning"
+                                    : "status-failed";
 
-                                <div>
-                                    <strong>
-                                        @execution.ToolName.Replace("_", " ")
-                                    </strong>
+                        var executionToolName =
+                            string.IsNullOrWhiteSpace(
+                                execution.ToolName)
+                                ? "unknown tool"
+                                : execution.ToolName.Replace(
+                                    "_",
+                                    " ");
 
-                                    <small>
-                                        Agent tool execution
-                                    </small>
+                        <article class="execution-card">
+                            <div class="execution-header">
+                                <div class="execution-title">
+                                    <span class="step-number">
+                                        @toolStepNumber
+                                    </span>
+
+                                    <div>
+                                        <strong>
+                                            @executionToolName
+                                        </strong>
+
+                                        <small>
+                                            Specialised agent tool execution
+                                        </small>
+                                    </div>
                                 </div>
+
+                                <span class="status-badge @statusClass">
+                                    @executionStatus
+                                </span>
                             </div>
 
-                            <span class="status-badge @statusClass">
-                                @execution.Status
-                            </span>
-                        </div>
+                            @if (!string.IsNullOrWhiteSpace(
+                                execution.Error))
+                            {
+                                <div class="alert alert-error">
+                                    @execution.Error
+                                </div>
+                            }
 
-                        @if (!string.IsNullOrWhiteSpace(execution.Error))
-                        {
-                            <div class="alert alert-error">
-                                @execution.Error
-                            </div>
-                        }
+                            @if (execution.Output is not null)
+                            {
+                                <details class="execution-details">
+                                    <summary>
+                                        View tool output
+                                    </summary>
 
-                        @if (execution.Output is not null)
-                        {
-                            <details class="execution-details">
-                                <summary>View tool output</summary>
+                                    <pre class="json-output">@System.Text.Json.JsonSerializer.Serialize(
+                                        execution.Output,
+                                        new System.Text.Json.JsonSerializerOptions
+                                        {
+                                            WriteIndented = true
+                                        })</pre>
+                                </details>
+                            }
+                        </article>
 
-                                <pre class="json-output">@System.Text.Json.JsonSerializer.Serialize(
-                                    execution.Output,
-                                    new System.Text.Json.JsonSerializerOptions
-                                    {
-                                        WriteIndented = true
-                                    })</pre>
-                            </details>
-                        }
-                    </article>
-
-                    stepNumber++;
-                }
-            </div>
+                        toolStepNumber++;
+                    }
+                </div>
+            }
+            else
+            {
+                <div class="panel empty-state-panel">
+                    No tool executions were returned.
+                </div>
+            }
         </section>
     </section>
 }
@@ -302,15 +791,38 @@
     <partial name="_ValidationScriptsPartial" />
 
     <script>
-        const sampleQuery = document.getElementById("sampleQuery");
-        const messageInput = document.getElementById("Message");
+        const sampleQuery =
+            document.getElementById("sampleQuery");
+
+        const messageInput =
+            document.getElementById("Message");
+
+        const investigationForm =
+            document.getElementById("investigationForm");
+
+        const submitButton =
+            document.getElementById("runInvestigationButton");
 
         if (sampleQuery && messageInput) {
-            sampleQuery.addEventListener("change", function () {
-                if (this.value) {
-                    messageInput.value = this.value;
+            sampleQuery.addEventListener(
+                "change",
+                function () {
+                    if (this.value) {
+                        messageInput.value = this.value;
+                    }
                 }
-            });
+            );
+        }
+
+        if (investigationForm && submitButton) {
+            investigationForm.addEventListener(
+                "submit",
+                function () {
+                    submitButton.disabled = true;
+                    submitButton.textContent =
+                        "Running multi-agent investigation...";
+                }
+            );
         }
     </script>
 }

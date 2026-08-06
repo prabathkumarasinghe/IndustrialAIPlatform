@@ -1,5 +1,6 @@
 import json
 import logging
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
 
 from app.agents.models import AgentPlan, PlanStep
@@ -50,6 +51,13 @@ ALARM_INVESTIGATION_TERMS = (
     "abnormal",
     "unsafe",
 )
+
+
+@dataclass
+class MultiAgentPlan:
+    agents: list[str] = field(default_factory=list)
+    include_forecast: bool = False
+    reason: str = ""
 
 
 def requires_alarm_investigation(message: str) -> bool:
@@ -147,6 +155,149 @@ class AgentPlanner:
             )
 
             return plan
+
+    @staticmethod
+    async def create_multi_agent_plan(
+        message: str,
+        machine_id: str | None,
+    ) -> MultiAgentPlan:
+        text = message.lower().strip()
+
+        agents: list[str] = []
+
+        sensor_terms = (
+            "current condition",
+            "current status",
+            "sensor",
+            "temperature",
+            "vibration",
+            "pressure",
+            "flow",
+            "rpm",
+            "motor current",
+            "energy consumption",
+            "health",
+            "alarm",
+            "safe to operate",
+        )
+
+        prediction_terms = (
+            "predict",
+            "failure probability",
+            "remaining useful life",
+            "rul",
+            "failure mode",
+            "root cause",
+            "likely to fail",
+        )
+
+        knowledge_terms = (
+            "manual",
+            "sop",
+            "procedure",
+            "threshold",
+            "operating limit",
+            "shutdown procedure",
+            "restart condition",
+            "equipment identity",
+            "machine identity",
+            "manufacturer",
+            "model",
+            "specification",
+            "operating purpose",
+            "purpose",
+            "purpose of",
+            "what is",
+            "what are",
+            "what is the purpose",
+            "what are the specifications",
+            "describe",
+        )
+
+        maintenance_terms = (
+            "maintenance history",
+            "previous maintenance",
+            "previous repair",
+            "inspection history",
+            "spare parts",
+            "replacement",
+            "maintenance plan",
+            "work order",
+            "downtime",
+        )
+
+        forecast_terms = (
+            "forecast",
+            "predict trend",
+            "future trend",
+            "next hour",
+            "next 6 hours",
+            "next six hours",
+            "next day",
+            "temperature forecast",
+            "vibration forecast",
+            "pressure forecast",
+        )
+
+        include_forecast = any(
+            term in text
+            for term in forecast_terms
+        )
+
+        if any(term in text for term in sensor_terms):
+            agents.append("sensor_agent")
+
+        if any(term in text for term in prediction_terms):
+            if "sensor_agent" not in agents:
+                agents.append("sensor_agent")
+
+            agents.append("prediction_agent")
+
+        if any(term in text for term in knowledge_terms):
+            agents.append("knowledge_agent")
+
+        if any(term in text for term in maintenance_terms):
+            agents.append("maintenance_agent")
+
+        if include_forecast:
+            if "sensor_agent" not in agents:
+                agents.append("sensor_agent")
+
+            if "prediction_agent" not in agents:
+                agents.append("prediction_agent")
+
+        # Safety decisions need operational, prediction,
+        # knowledge and maintenance evidence.
+        safety_terms = (
+            "should we stop",
+            "safe to continue",
+            "immediate shutdown",
+            "can it continue operating",
+        )
+
+        if any(term in text for term in safety_terms):
+            for agent_name in (
+                "sensor_agent",
+                "prediction_agent",
+                "knowledge_agent",
+                "maintenance_agent",
+            ):
+                if agent_name not in agents:
+                    agents.append(agent_name)
+
+        # Never allow a report-only plan for a factual machine question.
+        if not agents:
+            agents.append("knowledge_agent")
+
+        # Reporting always runs last.
+        if "reporting_agent" not in agents:
+            agents.append("reporting_agent")
+
+        return MultiAgentPlan(
+            agents=list(dict.fromkeys(agents)),
+            include_forecast=include_forecast,
+            reason="Agents selected from the user request.",
+        )
 
     @staticmethod
     def _build_prompt(
@@ -823,3 +974,6 @@ Required JSON format:
                 for term in PREDICTIVE_MAINTENANCE_TERMS
             )
         )
+
+
+Planner = AgentPlanner

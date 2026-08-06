@@ -20,3 +20,6 @@ class PredictionResponse(BaseModel):
     maintenance_priority: str
 
     recommendations: list[str] = Field(default_factory=list)
+    required_spare_parts: list[str] = Field(default_factory=list)
+    estimated_downtime_hours: float | None = None
+    maintenance_decision: dict = Field(default_factory=dict)

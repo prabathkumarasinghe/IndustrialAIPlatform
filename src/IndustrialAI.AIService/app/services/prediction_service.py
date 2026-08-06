@@ -1,7 +1,10 @@
 from app.maintenance.maintenance_advisor import (
+    build_required_spare_parts,
     build_recommendations,
+    determine_action,
     determine_failure_mode,
     determine_maintenance_priority,
+    estimate_downtime_hours,
 )
 from app.maintenance.remaining_life import estimate_remaining_life
 from app.prediction.model_loader import (
@@ -62,6 +65,19 @@ class PredictionService:
             failure_mode=failure_mode,
             maintenance_priority=priority,
         )
+        required_spare_parts = build_required_spare_parts(
+            failure_mode=failure_mode,
+            maintenance_priority=priority,
+        )
+        maintenance_decision = determine_action(
+            health_status="Critical" if priority.startswith("P1") else "",
+            failure_probability=failure_probability,
+            anomaly_detected=anomaly_detected,
+            shutdown_condition=(
+                request.temperature > 90
+                or request.vibration > 10
+            ),
+        )
 
         anomaly_severity = (
             "Critical"
@@ -93,6 +109,12 @@ class PredictionService:
             remaining_useful_life=remaining_life,
             maintenance_priority=priority,
             recommendations=recommendations,
+            required_spare_parts=required_spare_parts,
+            estimated_downtime_hours=estimate_downtime_hours(
+                required_spare_parts=required_spare_parts,
+                maintenance_priority=priority,
+            ),
+            maintenance_decision=maintenance_decision,
         )
 
     def predict_failure(

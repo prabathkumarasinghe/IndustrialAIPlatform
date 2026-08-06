@@ -24,7 +24,7 @@ async def agent_chat(
     supervisor: SupervisorAgent = Depends(get_supervisor_agent),
 ) -> AgentChatResponse:
     try:
-        result = await supervisor.run(request)
+        result = await supervisor.execute(request)
 
         if isinstance(result, AgentChatResponse):
             return result
