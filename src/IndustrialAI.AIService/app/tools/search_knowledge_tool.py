@@ -1,3 +1,4 @@
+
 from typing import Any
 
 from app.agents.models import AgentContext, ToolDefinition
@@ -6,20 +7,25 @@ from app.tools.base_tool import BaseTool
 
 
 class SearchKnowledgeTool(BaseTool):
+
     def __init__(
         self,
         rag_client: EnterpriseRagClient,
     ) -> None:
+
         self._rag_client = rag_client
 
     @property
     def definition(self) -> ToolDefinition:
+
         return ToolDefinition(
             name="search_knowledge",
             description=(
                 "Searches the shared Enterprise Copilot knowledge base "
                 "for equipment manuals, troubleshooting instructions, "
-                "safety procedures, SOPs and maintenance documentation."
+                "safety procedures, SOPs and maintenance documentation. "
+                "Returns original document evidence, source information "
+                "and retrieval relevance scores."
             ),
             input_schema={
                 "type": "object",
@@ -36,7 +42,7 @@ class SearchKnowledgeTool(BaseTool):
                     "top_k": {
                         "type": "integer",
                         "minimum": 1,
-                        "maximum": 10,
+                        "maximum": 20,
                     },
                     "document_types": {
                         "type": "array",
@@ -54,6 +60,7 @@ class SearchKnowledgeTool(BaseTool):
         arguments: dict[str, Any],
         context: AgentContext,
     ) -> dict[str, Any]:
+
         query = (
             arguments.get("query")
             or context.user_message
@@ -89,6 +96,16 @@ class SearchKnowledgeTool(BaseTool):
             None,
         )
 
+        if not isinstance(query, str) or not query.strip():
+            raise ValueError(
+                "Knowledge search requires a valid query."
+            )
+
+        if not 1 <= top_k <= 20:
+            raise ValueError(
+                "top_k must be between 1 and 20."
+            )
+
         documents = await self._rag_client.search(
             query=query,
             machine_id=machine_id,
@@ -107,4 +124,5 @@ class SearchKnowledgeTool(BaseTool):
             "document_count": len(documents),
             "documents": documents,
             "source": "enterprise-ai-copilot-rag",
+            "retrieval_method": "azure-ai-search-hybrid",
         }

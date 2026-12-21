@@ -1,3 +1,4 @@
+
 from typing import Any
 
 
@@ -5,11 +6,21 @@ def get_failure_probability(
     model: Any,
     features: Any,
 ) -> float:
-    """Return the predicted probability of failure (class 1)."""
+    """
+    Return the predicted probability of failure (class 1).
+
+    The positive class is identified using model.classes_,
+    rather than assuming a fixed probability-column position.
+    """
 
     if not hasattr(model, "predict_proba"):
         raise TypeError(
             "Failure model must support predict_proba()."
+        )
+
+    if not hasattr(model, "classes_"):
+        raise TypeError(
+            "Failure model does not expose classes_."
         )
 
     probabilities = model.predict_proba(features)[0]
@@ -33,11 +44,16 @@ def get_failure_probability(
 
 def get_prediction_confidence(
     failure_probability: float,
-) -> float:
+) -> float | None:
     """
-    Return a probability-based certainty heuristic.
+    Return model confidence when a validated confidence
+    measurement is available.
 
-    This is not calibrated model confidence.
+    Currently, no calibrated confidence measurement is
+    implemented. Therefore, return None rather than
+    presenting probability-based certainty as confidence.
+
+    Failure probability is reported separately.
     """
 
     if not 0.0 <= failure_probability <= 1.0:
@@ -45,10 +61,7 @@ def get_prediction_confidence(
             "Failure probability must be between 0 and 1."
         )
 
-    return max(
-        failure_probability,
-        1.0 - failure_probability,
-    )
+    return None
 
 
 def detect_anomaly(
@@ -62,14 +75,33 @@ def detect_anomaly(
         -1 = anomaly
          1 = normal
 
-    A lower decision_function score indicates more anomalous behaviour.
+    A lower decision_function score indicates more
+    anomalous behaviour.
+
+    The returned score is a raw decision-function score,
+    not an anomaly probability.
     """
 
+    if not hasattr(model, "predict"):
+        raise TypeError(
+            "Anomaly model must support predict()."
+        )
+
     prediction = model.predict(features)[0]
-    detected = int(prediction) == -1
+    prediction = int(prediction)
+
+    if prediction not in (-1, 1):
+        raise ValueError(
+            f"Unexpected anomaly prediction: {prediction}"
+        )
+
+    detected = prediction == -1
 
     score = None
+
     if hasattr(model, "decision_function"):
-        score = float(model.decision_function(features)[0])
+        score = float(
+            model.decision_function(features)[0]
+        )
 
     return detected, score

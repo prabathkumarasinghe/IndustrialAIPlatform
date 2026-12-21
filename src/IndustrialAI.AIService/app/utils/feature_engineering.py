@@ -127,6 +127,69 @@ class FeatureEngineering:
             ),
         }
 
+    
+    @staticmethod
+    def add_missingness_indicators(
+        df: pd.DataFrame,
+    ) -> pd.DataFrame:
+        """
+        Add one missingness indicator for every original
+        sensor and engineered feature.
+
+        0 = available
+        1 = missing
+        """
+
+        df = df.copy()
+
+        original_features = (
+            SENSOR_COLUMNS
+            + [
+                f"{column}_{feature}"
+                for column in SENSOR_COLUMNS
+                for feature in [
+                    "rolling_mean_1h",
+                    "rolling_std_1h",
+                    "rolling_mean_3h",
+                    "change_1h",
+                    "trend_3h",
+                ]
+            ]
+        )
+
+        missing_columns = [
+            column
+            for column in original_features
+            if column not in df.columns
+        ]
+
+        if missing_columns:
+            raise ValueError(
+                "Cannot create missingness indicators. "
+                f"Missing columns: {missing_columns}"
+            )
+
+        # Capture missingness before model imputation.
+        df[original_features] = df[
+            original_features
+        ].replace([np.inf, -np.inf], np.nan)
+
+        indicators = (
+            df[original_features]
+            .isna()
+            .astype("int8")
+            .rename(
+                columns=lambda column:
+                    f"{column}_is_missing"
+            )
+        )
+
+        return pd.concat(
+            [df, indicators],
+            axis=1,
+        )
+
+
     # ======================================================
     # HISTORICAL TIME-SERIES FEATURE ENGINEERING
     # ======================================================

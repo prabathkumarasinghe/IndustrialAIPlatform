@@ -1,3 +1,4 @@
+
 from fastapi import APIRouter, Depends, HTTPException
 
 from app.schemas.prediction_request import PredictionRequest
@@ -26,7 +27,10 @@ async def predictive_maintenance(
     ),
 ) -> PredictionResponse:
     try:
-        return service.predict(request)
+        # Await the asynchronous prediction method.
+        result = await service.predict(request)
+
+        return result
 
     except ValueError as exception:
         raise HTTPException(

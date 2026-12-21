@@ -1,7 +1,10 @@
+
 import logging
 from typing import Any
 
 from app.agents.models import AgentContext, PlanStep
+from app.agents.execution_tracker import AgentExecutionTracker
+
 from app.models.agent_models import (
     SpecializedAgentExecution,
     ToolExecutionResponse,
@@ -13,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class SensorAgent:
     name = "sensor_agent"
+
     tool_names = frozenset(
         {
             "read_sensor",
@@ -24,9 +28,11 @@ class SensorAgent:
         self,
         read_sensor_tool: Any,
         equipment_health_tool: Any,
+        execution_tracker: AgentExecutionTracker,
     ) -> None:
         self._read_sensor_tool = read_sensor_tool
         self._equipment_health_tool = equipment_health_tool
+        self._execution_tracker = execution_tracker
 
     def can_handle(
         self,
@@ -40,44 +46,33 @@ class SensorAgent:
         user_message: str,
         context: Any,
     ) -> SpecializedAgentExecution:
+
         executions: list[ToolExecutionResponse] = []
         combined_output: dict[str, Any] = {}
 
         self._ensure_evidence_store(context)
 
-        try:
-            sensor_output = await self._read_sensor_tool.execute(
-                arguments={
-                    "machine_id": machine_id,
-                    "message": user_message,
-                },
-                context=context,
-            )
+        # 1. Read sensor data with execution tracking.
+        (
+            sensor_execution,
+            sensor_output,
+            sensor_error,
+        ) = await self._execution_tracker.execute_tool(
+            tool_name="read_sensor",
+            tool=self._read_sensor_tool,
+            arguments={
+                "machine_id": machine_id,
+                "message": user_message,
+            },
+            context=context,
+        )
 
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="read_sensor",
-                    status="success",
-                    output=sensor_output,
-                    error=None,
-                )
-            )
+        executions.append(sensor_execution)
 
-            combined_output["sensor_readings"] = sensor_output
-            context.evidence["read_sensor"] = sensor_output
-
-        except Exception as exception:
-            logger.exception(
-                "SensorAgent failed to read sensor data."
-            )
-
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="read_sensor",
-                    status="failed",
-                    output=None,
-                    error=str(exception),
-                )
+        if sensor_error:
+            logger.error(
+                "SensorAgent failed to read sensor data: %s",
+                sensor_error,
             )
 
             return SpecializedAgentExecution(
@@ -87,44 +82,39 @@ class SensorAgent:
                 tools_used=[],
                 tool_executions=executions,
                 output=combined_output,
-                error=str(exception),
+                error=sensor_error,
             )
 
-        try:
-            health_output = await self._equipment_health_tool.execute(
-                arguments={
-                    "machine_id": machine_id,
-                    "message": user_message,
-                },
-                context=context,
-            )
+        combined_output["sensor_readings"] = sensor_output
+        context.evidence["read_sensor"] = sensor_output
 
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="equipment_health",
-                    status="success",
-                    output=health_output,
-                    error=None,
-                )
-            )
+        # 2. Calculate equipment health with execution tracking.
+        (
+            health_execution,
+            health_output,
+            health_error,
+        ) = await self._execution_tracker.execute_tool(
+            tool_name="equipment_health",
+            tool=self._equipment_health_tool,
+            arguments={
+                "machine_id": machine_id,
+                "message": user_message,
+            },
+            context=context,
+        )
 
+        executions.append(health_execution)
+
+        if health_error:
+            logger.error(
+                "SensorAgent failed to calculate equipment health: %s",
+                health_error,
+            )
+        else:
             combined_output["equipment_health"] = health_output
             context.evidence["equipment_health"] = health_output
 
-        except Exception as exception:
-            logger.exception(
-                "SensorAgent failed to calculate equipment health."
-            )
-
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="equipment_health",
-                    status="failed",
-                    output=None,
-                    error=str(exception),
-                )
-            )
-
+        # 3. Collect successful tool executions.
         successful_tools = [
             execution.tool_name
             for execution in executions
@@ -147,7 +137,7 @@ class SensorAgent:
             tools_used=successful_tools,
             tool_executions=executions,
             output=combined_output,
-            error=None,
+            error=health_error if agent_status == "failed" else None,
         )
 
     async def run(
@@ -155,10 +145,12 @@ class SensorAgent:
         steps: list[PlanStep],
         context: AgentContext,
     ) -> SpecializedAgentExecution:
+
         for step in steps:
             if not self.can_handle(step.tool_name):
                 raise ValueError(
-                    f"{self.name} cannot execute tool '{step.tool_name}'."
+                    f"{self.name} cannot execute tool "
+                    f"'{step.tool_name}'."
                 )
 
         machine_id = (
@@ -181,10 +173,9 @@ class SensorAgent:
     def _find_machine_id(
         steps: list[PlanStep],
     ) -> str | None:
+
         for step in steps:
-            machine_id = step.arguments.get(
-                "machine_id"
-            )
+            machine_id = step.arguments.get("machine_id")
 
             if machine_id:
                 return str(machine_id)
@@ -195,5 +186,6 @@ class SensorAgent:
     def _ensure_evidence_store(
         context: Any,
     ) -> None:
+
         if not hasattr(context, "evidence"):
             context.evidence = {}

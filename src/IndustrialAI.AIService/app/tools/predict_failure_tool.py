@@ -1,3 +1,4 @@
+
 from typing import Any
 
 from app.agents.models import AgentContext, ToolDefinition
@@ -36,6 +37,7 @@ class PredictFailureTool(BaseTool):
         arguments: dict[str, Any],
         context: AgentContext,
     ) -> dict[str, Any]:
+
         machine_id = (
             arguments.get("machine_id")
             or context.machine_id
@@ -76,7 +78,8 @@ class PredictFailureTool(BaseTool):
             ),
         )
 
-        result = self._prediction_service.predict(
+        # IMPORTANT: PredictionService.predict() is asynchronous.
+        result = await self._prediction_service.predict(
             request
         )
 
@@ -87,13 +90,17 @@ class PredictFailureTool(BaseTool):
         context: AgentContext,
         key: str,
     ) -> dict[str, Any] | None:
+
         evidence = getattr(context, "evidence", None)
 
         if isinstance(evidence, dict) and evidence.get(key):
             return evidence[key]
 
         for result in reversed(context.tool_results):
-            if result.tool_name == key and result.status == "success":
+            if (
+                result.tool_name == key
+                and result.status == "success"
+            ):
                 return result.output
 
         return None

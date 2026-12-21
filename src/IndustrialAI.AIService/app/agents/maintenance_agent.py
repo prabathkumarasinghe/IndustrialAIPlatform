@@ -1,7 +1,10 @@
+
 import logging
 from typing import Any
 
 from app.agents.models import AgentContext, PlanStep
+from app.agents.execution_tracker import AgentExecutionTracker
+
 from app.models.agent_models import (
     SpecializedAgentExecution,
     ToolExecutionResponse,
@@ -13,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class MaintenanceAgent:
     name = "maintenance_agent"
+
     tool_names = frozenset(
         {
             "maintenance_history",
@@ -22,10 +26,12 @@ class MaintenanceAgent:
     def __init__(
         self,
         maintenance_history_tool: Any,
+        execution_tracker: AgentExecutionTracker,
     ) -> None:
         self._maintenance_history_tool = (
             maintenance_history_tool
         )
+        self._execution_tracker = execution_tracker
 
     def can_handle(
         self,
@@ -39,63 +45,28 @@ class MaintenanceAgent:
         user_message: str,
         context: Any,
     ) -> SpecializedAgentExecution:
+
         self._ensure_evidence_store(context)
 
-        try:
-            history_output = (
-                await self._maintenance_history_tool.execute(
-                    arguments={
-                        "machine_id": machine_id,
-                        "message": user_message,
-                    },
-                    context=context,
-                )
-            )
+        # 1. Retrieve maintenance history with execution tracking.
+        (
+            execution,
+            history_output,
+            error,
+        ) = await self._execution_tracker.execute_tool(
+            tool_name="maintenance_history",
+            tool=self._maintenance_history_tool,
+            arguments={
+                "machine_id": machine_id,
+                "message": user_message,
+            },
+            context=context,
+        )
 
-            context.evidence["maintenance_history"] = (
-                history_output
-            )
-
-            maintenance_plan = self._build_maintenance_plan(
-                context=context,
-                history_output=history_output,
-            )
-
-            output = {
-                "maintenance_history": history_output,
-                "maintenance_plan": maintenance_plan,
-            }
-
-            execution = ToolExecutionResponse(
-                tool_name="maintenance_history",
-                status="success",
-                output=history_output,
-                error=None,
-            )
-
-            return SpecializedAgentExecution(
-                agent_name=self.name,
-                status="success",
-                summary=(
-                    "Reviewed maintenance records and prepared "
-                    "a proposed maintenance plan."
-                ),
-                tools_used=["maintenance_history"],
-                tool_executions=[execution],
-                output=output,
-                error=None,
-            )
-
-        except Exception as exception:
-            logger.exception(
-                "MaintenanceAgent execution failed."
-            )
-
-            execution = ToolExecutionResponse(
-                tool_name="maintenance_history",
-                status="failed",
-                output=None,
-                error=str(exception),
+        if error:
+            logger.error(
+                "MaintenanceAgent execution failed: %s",
+                error,
             )
 
             return SpecializedAgentExecution(
@@ -105,18 +76,49 @@ class MaintenanceAgent:
                 tools_used=[],
                 tool_executions=[execution],
                 output=None,
-                error=str(exception),
+                error=error,
             )
+
+        # 2. Store maintenance history in shared evidence.
+        context.evidence["maintenance_history"] = (
+            history_output
+        )
+
+        # 3. Build maintenance recommendations.
+        maintenance_plan = self._build_maintenance_plan(
+            context=context,
+            history_output=history_output,
+        )
+
+        output = {
+            "maintenance_history": history_output,
+            "maintenance_plan": maintenance_plan,
+        }
+
+        return SpecializedAgentExecution(
+            agent_name=self.name,
+            status="success",
+            summary=(
+                "Reviewed maintenance records and prepared "
+                "a proposed maintenance plan."
+            ),
+            tools_used=["maintenance_history"],
+            tool_executions=[execution],
+            output=output,
+            error=None,
+        )
 
     async def run(
         self,
         steps: list[PlanStep],
         context: AgentContext,
     ) -> SpecializedAgentExecution:
+
         for step in steps:
             if not self.can_handle(step.tool_name):
                 raise ValueError(
-                    f"{self.name} cannot execute tool '{step.tool_name}'."
+                    f"{self.name} cannot execute tool "
+                    f"'{step.tool_name}'."
                 )
 
         machine_id = (
@@ -140,6 +142,7 @@ class MaintenanceAgent:
         context: Any,
         history_output: dict[str, Any],
     ) -> dict[str, Any]:
+
         health = context.evidence.get(
             "equipment_health",
             {},
@@ -234,10 +237,9 @@ class MaintenanceAgent:
     def _find_machine_id(
         steps: list[PlanStep],
     ) -> str | None:
+
         for step in steps:
-            machine_id = step.arguments.get(
-                "machine_id"
-            )
+            machine_id = step.arguments.get("machine_id")
 
             if machine_id:
                 return str(machine_id)
@@ -248,5 +250,6 @@ class MaintenanceAgent:
     def _ensure_evidence_store(
         context: Any,
     ) -> None:
+
         if not hasattr(context, "evidence"):
             context.evidence = {}

@@ -34,9 +34,13 @@ namespace IndustrialAI.Infrastructure.Migrations
                     b.Property<bool>("IsResolved")
                         .HasColumnType("bit");
 
+                    b.Property<Guid?>("MachineId")
+                        .HasColumnType("uniqueidentifier");
+
                     b.Property<string>("Message")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
 
                     b.Property<int>("Severity")
                         .HasColumnType("int");
@@ -45,6 +49,8 @@ namespace IndustrialAI.Infrastructure.Migrations
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MachineId", "Severity", "IsResolved");
 
                     b.ToTable("Alerts");
                 });
@@ -85,12 +91,19 @@ namespace IndustrialAI.Infrastructure.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<DateTime?>("CompletedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime2");
 
                     b.Property<string>("Description")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(1000)
+                        .HasColumnType("nvarchar(1000)");
+
+                    b.Property<DateOnly?>("DueDate")
+                        .HasColumnType("date");
 
                     b.Property<Guid>("MachineId")
                         .HasColumnType("uniqueidentifier");
@@ -98,10 +111,15 @@ namespace IndustrialAI.Infrastructure.Migrations
                     b.Property<DateTime>("MaintenanceDate")
                         .HasColumnType("datetime2");
 
+                    b.Property<int>("Status")
+                        .HasColumnType("int");
+
                     b.Property<DateTime?>("UpdatedAt")
                         .HasColumnType("datetime2");
 
                     b.HasKey("Id");
+
+                    b.HasIndex("MachineId", "DueDate", "Status");
 
                     b.ToTable("MaintenanceRecords");
                 });
@@ -149,7 +167,8 @@ namespace IndustrialAI.Infrastructure.Migrations
 
                     b.Property<string>("Name")
                         .IsRequired()
-                        .HasColumnType("nvarchar(max)");
+                        .HasMaxLength(100)
+                        .HasColumnType("nvarchar(100)");
 
                     b.Property<int>("Type")
                         .HasColumnType("int");
@@ -187,9 +206,26 @@ namespace IndustrialAI.Infrastructure.Migrations
 
                     b.HasKey("Id");
 
-                    b.HasIndex("SensorId");
+                    b.HasIndex("SensorId", "Timestamp");
 
                     b.ToTable("SensorReadings");
+                });
+
+            modelBuilder.Entity("IndustrialAI.Domain.Entities.Alert", b =>
+                {
+                    b.HasOne("IndustrialAI.Domain.Entities.Machine", null)
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict);
+                });
+
+            modelBuilder.Entity("IndustrialAI.Domain.Entities.MaintenanceRecord", b =>
+                {
+                    b.HasOne("IndustrialAI.Domain.Entities.Machine", null)
+                        .WithMany()
+                        .HasForeignKey("MachineId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
                 });
 
             modelBuilder.Entity("IndustrialAI.Domain.Entities.Sensor", b =>

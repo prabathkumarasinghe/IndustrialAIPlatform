@@ -13,6 +13,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
+using IndustrialAI.Infrastructure.Services;
+
+
 namespace IndustrialAI.Infrastructure;
 
 public static class DependencyInjection
@@ -62,6 +65,11 @@ public static class DependencyInjection
         services.AddScoped<AzureOpenAIService>();
         services.AddScoped<AzureSearchService>();
 
+        // Equipment Health Repository
+        services.AddScoped<
+            IEquipmentHealthRepository,
+            EquipmentHealthRepository>();
+
         //Agent service
         services.AddHttpClient<IAgentService, AgentService>(client =>
         {
@@ -86,6 +94,8 @@ public static class DependencyInjection
                 "Accept",
                 "application/json");
         });
+
+
 
         return services;
     }

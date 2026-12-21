@@ -38,6 +38,7 @@ def determine_report_type(evidence: dict) -> str:
     return "general_report"
 
 
+
 def format_citations(citations: list[dict]) -> str:
     unique: list[str] = []
 
@@ -45,10 +46,13 @@ def format_citations(citations: list[dict]) -> str:
         document = citation.get("document_name")
         page = citation.get("page_number")
 
-        if not document or page is None:
+        if not document:
             continue
 
-        label = f"{document}, page {page}"
+        if page is not None:
+            label = f"{document}, page {page}"
+        else:
+            label = str(document)
 
         if label not in unique:
             unique.append(label)

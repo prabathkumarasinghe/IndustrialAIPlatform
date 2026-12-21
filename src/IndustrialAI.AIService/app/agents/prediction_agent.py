@@ -1,7 +1,10 @@
+
 import logging
 from typing import Any
 
 from app.agents.models import AgentContext, PlanStep
+from app.agents.execution_tracker import AgentExecutionTracker
+
 from app.models.agent_models import (
     SpecializedAgentExecution,
     ToolExecutionResponse,
@@ -13,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class PredictionAgent:
     name = "prediction_agent"
+
     tool_names = frozenset(
         {
             "predict_failure",
@@ -24,9 +28,11 @@ class PredictionAgent:
         self,
         predict_failure_tool: Any,
         forecast_tool: Any,
+        execution_tracker: AgentExecutionTracker,
     ) -> None:
         self._predict_failure_tool = predict_failure_tool
         self._forecast_tool = forecast_tool
+        self._execution_tracker = execution_tracker
 
     def can_handle(
         self,
@@ -41,11 +47,13 @@ class PredictionAgent:
         context: Any,
         include_forecast: bool = False,
     ) -> SpecializedAgentExecution:
+
         executions: list[ToolExecutionResponse] = []
         combined_output: dict[str, Any] = {}
 
         self._ensure_evidence_store(context)
 
+        # 1. Validate sensor evidence.
         if "read_sensor" not in context.evidence:
             return SpecializedAgentExecution(
                 agent_name=self.name,
@@ -60,26 +68,29 @@ class PredictionAgent:
                 error="Missing sensor evidence.",
             )
 
-        try:
-            prediction_output = (
-                await self._predict_failure_tool.execute(
-                    arguments={
-                        "machine_id": machine_id,
-                        "message": user_message,
-                    },
-                    context=context,
-                )
-            )
+        # 2. Execute failure prediction with tracking.
+        (
+            prediction_execution,
+            prediction_output,
+            prediction_error,
+        ) = await self._execution_tracker.execute_tool(
+            tool_name="predict_failure",
+            tool=self._predict_failure_tool,
+            arguments={
+                "machine_id": machine_id,
+                "message": user_message,
+            },
+            context=context,
+        )
 
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="predict_failure",
-                    status="success",
-                    output=prediction_output,
-                    error=None,
-                )
-            )
+        executions.append(prediction_execution)
 
+        if prediction_error:
+            logger.error(
+                "PredictionAgent failure prediction failed: %s",
+                prediction_error,
+            )
+        else:
             combined_output["failure_prediction"] = (
                 prediction_output
             )
@@ -88,69 +99,51 @@ class PredictionAgent:
                 prediction_output
             )
 
-        except Exception as exception:
-            logger.exception(
-                "PredictionAgent failure prediction failed."
-            )
-
-            executions.append(
-                ToolExecutionResponse(
-                    tool_name="predict_failure",
-                    status="failed",
-                    output=None,
-                    error=str(exception),
-                )
-            )
-
+        # 3. Execute forecasting only when requested.
         if include_forecast:
-            try:
-                forecast_output = await self._forecast_tool.execute(
-                    arguments={
-                        "machine_id": machine_id,
-                        "message": user_message,
-                    },
-                    context=context,
-                )
 
-                executions.append(
-                    ToolExecutionResponse(
-                        tool_name="forecast",
-                        status="success",
-                        output=forecast_output,
-                        error=None,
-                    )
-                )
+            (
+                forecast_execution,
+                forecast_output,
+                forecast_error,
+            ) = await self._execution_tracker.execute_tool(
+                tool_name="forecast",
+                tool=self._forecast_tool,
+                arguments={
+                    "machine_id": machine_id,
+                    "message": user_message,
+                },
+                context=context,
+            )
 
+            executions.append(forecast_execution)
+
+            if forecast_error:
+                logger.error(
+                    "PredictionAgent forecast failed: %s",
+                    forecast_error,
+                )
+            else:
                 combined_output["forecast"] = forecast_output
+
                 context.evidence["forecast"] = forecast_output
 
-            except Exception as exception:
-                logger.exception(
-                    "PredictionAgent forecast failed."
-                )
-
-                executions.append(
-                    ToolExecutionResponse(
-                        tool_name="forecast",
-                        status="failed",
-                        output=None,
-                        error=str(exception),
-                    )
-                )
-
+        # 4. Collect successful tool executions.
         successful_tools = [
             execution.tool_name
             for execution in executions
             if execution.status == "success"
         ]
 
+        agent_status = (
+            "success"
+            if successful_tools
+            else "failed"
+        )
+
         return SpecializedAgentExecution(
             agent_name=self.name,
-            status=(
-                "success"
-                if successful_tools
-                else "failed"
-            ),
+            status=agent_status,
             summary=(
                 "Estimated failure risk, failure mode, "
                 "remaining useful life and future condition."
@@ -166,10 +159,12 @@ class PredictionAgent:
         steps: list[PlanStep],
         context: AgentContext,
     ) -> SpecializedAgentExecution:
+
         for step in steps:
             if not self.can_handle(step.tool_name):
                 raise ValueError(
-                    f"{self.name} cannot execute tool '{step.tool_name}'."
+                    f"{self.name} cannot execute tool "
+                    f"'{step.tool_name}'."
                 )
 
         machine_id = (
@@ -198,10 +193,9 @@ class PredictionAgent:
     def _find_machine_id(
         steps: list[PlanStep],
     ) -> str | None:
+
         for step in steps:
-            machine_id = step.arguments.get(
-                "machine_id"
-            )
+            machine_id = step.arguments.get("machine_id")
 
             if machine_id:
                 return str(machine_id)
@@ -212,5 +206,6 @@ class PredictionAgent:
     def _ensure_evidence_store(
         context: Any,
     ) -> None:
+
         if not hasattr(context, "evidence"):
             context.evidence = {}

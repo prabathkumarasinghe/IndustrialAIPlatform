@@ -1,3 +1,4 @@
+
 from functools import lru_cache
 
 from pydantic import AliasChoices, Field
@@ -7,6 +8,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     app_name: str = "Industrial AI Service"
     environment: str = "development"
+
+    # -----------------------------------------------------
+    # Azure OpenAI Configuration
+    # -----------------------------------------------------
 
     azure_openai_endpoint: str = ""
     azure_openai_api_key: str = Field(
@@ -32,6 +37,10 @@ class Settings(BaseSettings):
         ),
     )
 
+    # -----------------------------------------------------
+    # Azure AI Search Configuration
+    # -----------------------------------------------------
+
     azure_search_endpoint: str = ""
     azure_search_api_key: str = Field(
         default="",
@@ -42,6 +51,10 @@ class Settings(BaseSettings):
     )
     azure_search_index: str = "industrial-documents"
 
+    # -----------------------------------------------------
+    # Azure Blob Storage Configuration
+    # -----------------------------------------------------
+
     azure_storage_connection_string: str = Field(
         default="",
         validation_alias=AliasChoices(
@@ -50,6 +63,28 @@ class Settings(BaseSettings):
         ),
     )
     azure_storage_container: str = "documents"
+
+    # -----------------------------------------------------
+    # Stage 18.8: Tool Retry Configuration
+    # -----------------------------------------------------
+
+    tool_retry_max_attempts: int = Field(
+        default=3,
+        ge=1,
+        validation_alias="TOOL_RETRY_MAX_ATTEMPTS",
+    )
+
+    tool_retry_initial_delay: float = Field(
+        default=1.0,
+        ge=0,
+        validation_alias="TOOL_RETRY_INITIAL_DELAY",
+    )
+
+    tool_retry_max_delay: float = Field(
+        default=5.0,
+        ge=0,
+        validation_alias="TOOL_RETRY_MAX_DELAY",
+    )
 
     model_config = SettingsConfigDict(
         env_file=".env",
@@ -66,7 +101,27 @@ def get_settings() -> Settings:
 
 settings = get_settings()
 
+
+# ---------------------------------------------------------
+# Configuration verification
+# ---------------------------------------------------------
+
 print("Azure endpoint:", settings.azure_openai_endpoint)
 print("Azure API version:", settings.azure_openai_api_version)
 print("Azure deployment:", settings.azure_openai_deployment)
 print("Azure key configured:", bool(settings.azure_openai_api_key))
+
+print(
+    "Tool retry max attempts:",
+    settings.tool_retry_max_attempts,
+)
+
+print(
+    "Tool retry initial delay:",
+    settings.tool_retry_initial_delay,
+)
+
+print(
+    "Tool retry maximum delay:",
+    settings.tool_retry_max_delay,
+)

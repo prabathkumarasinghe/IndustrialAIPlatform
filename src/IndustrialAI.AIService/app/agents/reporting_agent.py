@@ -1,7 +1,10 @@
+
 import logging
 from typing import Any
 
 from app.agents.models import AgentContext, PlanStep
+from app.agents.execution_tracker import AgentExecutionTracker
+
 from app.models.agent_models import (
     SpecializedAgentExecution,
     ToolExecutionResponse,
@@ -13,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 class ReportingAgent:
     name = "reporting_agent"
+
     tool_names = frozenset(
         {
             "generate_report",
@@ -22,10 +26,12 @@ class ReportingAgent:
     def __init__(
         self,
         generate_report_tool: Any,
+        execution_tracker: AgentExecutionTracker,
     ) -> None:
         self._generate_report_tool = (
             generate_report_tool
         )
+        self._execution_tracker = execution_tracker
 
     def can_handle(
         self,
@@ -40,52 +46,31 @@ class ReportingAgent:
         context: Any,
         citations: list[dict[str, Any]],
     ) -> SpecializedAgentExecution:
+
         self._ensure_evidence_store(context)
 
-        try:
-            report_output = (
-                await self._generate_report_tool.execute(
-                    arguments={
-                        "user_question": user_message,
-                        "machine_id": machine_id,
-                        "evidence": context.evidence,
-                        "citations": citations,
-                    },
-                    context=context,
-                )
-            )
+        # 1. Generate the final investigation report
+        # with automatic execution tracking.
+        (
+            execution,
+            report_output,
+            error,
+        ) = await self._execution_tracker.execute_tool(
+            tool_name="generate_report",
+            tool=self._generate_report_tool,
+            arguments={
+                "user_question": user_message,
+                "machine_id": machine_id,
+                "evidence": context.evidence,
+                "citations": citations,
+            },
+            context=context,
+        )
 
-            context.evidence["generate_report"] = (
-                report_output
-            )
-
-            execution = ToolExecutionResponse(
-                tool_name="generate_report",
-                status="success",
-                output=report_output,
-                error=None,
-            )
-
-            return SpecializedAgentExecution(
-                agent_name=self.name,
-                status="success",
-                summary="Generated the final investigation report.",
-                tools_used=["generate_report"],
-                tool_executions=[execution],
-                output=report_output,
-                error=None,
-            )
-
-        except Exception as exception:
-            logger.exception(
-                "ReportingAgent execution failed."
-            )
-
-            execution = ToolExecutionResponse(
-                tool_name="generate_report",
-                status="failed",
-                output=None,
-                error=str(exception),
+        if error:
+            logger.error(
+                "ReportingAgent execution failed: %s",
+                error,
             )
 
             return SpecializedAgentExecution(
@@ -95,14 +80,30 @@ class ReportingAgent:
                 tools_used=[],
                 tool_executions=[execution],
                 output=None,
-                error=str(exception),
+                error=error,
             )
+
+        # 2. Store generated report in shared evidence.
+        context.evidence["generate_report"] = (
+            report_output
+        )
+
+        return SpecializedAgentExecution(
+            agent_name=self.name,
+            status="success",
+            summary="Generated the final investigation report.",
+            tools_used=["generate_report"],
+            tool_executions=[execution],
+            output=report_output,
+            error=None,
+        )
 
     async def run(
         self,
         steps: list[PlanStep],
         context: AgentContext,
     ) -> SpecializedAgentExecution:
+
         if len(steps) != 1:
             raise ValueError(
                 f"{self.name} expects exactly one reporting step."
@@ -112,7 +113,8 @@ class ReportingAgent:
 
         if not self.can_handle(step.tool_name):
             raise ValueError(
-                f"{self.name} cannot execute tool '{step.tool_name}'."
+                f"{self.name} cannot execute tool "
+                f"'{step.tool_name}'."
             )
 
         citations = step.arguments.get(
@@ -138,7 +140,9 @@ class ReportingAgent:
         citations: list[dict[str, Any]],
         context: AgentContext,
     ) -> SpecializedAgentExecution:
+
         self._ensure_evidence_store(context)
+
         context.evidence.update(evidence)
 
         return await self.execute(
@@ -152,5 +156,6 @@ class ReportingAgent:
     def _ensure_evidence_store(
         context: Any,
     ) -> None:
+
         if not hasattr(context, "evidence"):
             context.evidence = {}

@@ -5,7 +5,8 @@ using IndustrialAI.Application;
 using IndustrialAI.Infrastructure;
 using IndustrialAI.Infrastructure.Persistence;
 using Microsoft.EntityFrameworkCore;
-
+using IndustrialAI.API.Services;
+using IndustrialAI.API.Services.Interfaces;
 var builder = WebApplication.CreateBuilder(args);
 
 builder.Services.AddApiServices();
@@ -25,7 +26,43 @@ builder.Services.AddJwtAuthentication(builder.Configuration);
 //builder.Services.AddHttpClient<IAIService, AIService>(client =>
 //{
 //    client.BaseAddress = new Uri("http://localhost:8001");
-//});
+//});\
+builder.Services.AddScoped<
+    IUnifiedMachineAssessmentService,
+    UnifiedMachineAssessmentService>();
+
+builder.Services.AddScoped<
+    ITrustAwareRiskFusionService,
+    TrustAwareRiskFusionService>();
+
+builder.Services.AddHttpClient<
+    IEquipmentHealthApiClient,
+    EquipmentHealthApiClient>(client =>
+    {
+        var baseUrl = builder.Configuration["AIService:BaseUrl"]
+            ?? throw new InvalidOperationException(
+                "AIService:BaseUrl is not configured.");
+
+        client.BaseAddress = new Uri(baseUrl.TrimEnd('/') + "/");
+        client.Timeout = TimeSpan.FromSeconds(120);
+    });
+
+builder.Services.AddHttpClient<
+    IFailurePredictionApiClient,
+    FailurePredictionApiClient>(client =>
+    {
+        var baseUrl = builder.Configuration["AIService:BaseUrl"]
+            ?? throw new InvalidOperationException(
+                "AIService:BaseUrl is not configured.");
+
+        client.BaseAddress = new Uri(
+            baseUrl.TrimEnd('/') + "/");
+
+        client.Timeout = TimeSpan.FromSeconds(120);
+    });
+
+
+
 
 var app = builder.Build();
 

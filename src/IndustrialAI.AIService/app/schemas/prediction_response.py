@@ -1,3 +1,4 @@
+
 from pydantic import BaseModel, Field
 
 from app.schemas.anomaly_response import AnomalyResponse
@@ -11,7 +12,7 @@ class PredictionResponse(BaseModel):
 
     equipment_failure: bool
     failure_probability: float
-    prediction_confidence: float
+    prediction_confidence: float | None = None
 
     failure_mode: str | None = None
 

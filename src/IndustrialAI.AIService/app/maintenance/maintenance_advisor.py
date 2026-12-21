@@ -183,13 +183,30 @@ def identify_root_causes(
     )
 
 
+
+
 def determine_action(
     health_status: str,
     failure_probability: float,
     anomaly_detected: bool,
     shutdown_condition: bool,
+    maintenance_priority: str | None = None,
 ) -> dict:
-    if shutdown_condition:
+    """
+    Determine maintenance action using safety conditions
+    and the final calculated maintenance priority.
+
+    P1 always takes precedence over lower-priority decisions.
+    """
+
+    final_priority = (
+        maintenance_priority.split(" - ")[0].strip()
+        if maintenance_priority
+        else None
+    )
+
+    # Safety-critical shutdown takes precedence.
+    if shutdown_condition or final_priority == "P1":
         return {
             "decision": "Immediate shutdown",
             "priority": "P1",
@@ -200,7 +217,7 @@ def determine_action(
             "restart_approval_required": True,
         }
 
-    if failure_probability >= 0.75:
+    if final_priority == "P2" or failure_probability >= 0.75:
         return {
             "decision": "Urgent maintenance",
             "priority": "P2",
@@ -212,7 +229,8 @@ def determine_action(
         }
 
     if (
-        health_status in {"Poor", "Critical"}
+        final_priority == "P3"
+        or health_status in {"Poor", "Critical"}
         or anomaly_detected
         or failure_probability >= 0.50
     ):
@@ -231,6 +249,7 @@ def determine_action(
         "required_reviewer": None,
         "restart_approval_required": False,
     }
+
 
 
 def build_required_spare_parts(
