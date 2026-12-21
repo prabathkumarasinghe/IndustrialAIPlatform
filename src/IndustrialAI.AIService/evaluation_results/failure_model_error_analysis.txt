@@ -1,0 +1,81 @@
+===========================================================================
+INDUSTRIAL AI - FAILURE MODEL ERROR ANALYSIS
+===========================================================================
+
+MODEL CONFIGURATION
+---------------------------------------------------------------------------
+Threshold: 0.5094424727
+Evaluation records: 36,288
+
+OVERALL TEST METRICS
+---------------------------------------------------------------------------
+true_positive: 537
+true_negative: 35,706
+false_positive: 4
+false_negative: 41
+precision: 0.992606
+recall: 0.929066
+f1: 0.959786
+
+FALSE NEGATIVE ANALYSIS
+---------------------------------------------------------------------------
+False-negative windows: 41
+Mean probability: 0.384247
+Mean threshold margin: 0.125196
+Minimum probability: 0.094444
+Maximum probability: 0.509127
+False-negative time clusters: 2
+
+False negatives by machine:
+  M-101: 7
+  M-103: 34
+
+FALSE POSITIVE ANALYSIS
+---------------------------------------------------------------------------
+False-positive windows: 4
+Mean probability: 0.552723
+Mean threshold margin: 0.043280
+
+False positives by machine:
+  M-101: 2
+  M-103: 2
+
+PER-MACHINE METRICS
+---------------------------------------------------------------------------
+machine_id  total_records  actual_positive  predicted_positive  true_positive  true_negative  false_positive  false_negative  precision   recall       f1
+     M-101          12096              289                 284            282          11805               2               7   0.992958 0.975779 0.984293
+     M-102          12096                0                   0              0          12096               0               0   0.000000 0.000000 0.000000
+     M-103          12096              289                 257            255          11805               2              34   0.992218 0.882353 0.934066
+
+FEATURE MISSINGNESS - TOP 20
+---------------------------------------------------------------------------
+                            feature feature_type  missing_count  total_records  missing_percentage
+   suction_pressure_rolling_mean_3h   engineered          55787         181440           30.746803
+  motor_temperature_rolling_mean_3h   engineered          55545         181440           30.613426
+           pressure_rolling_mean_3h   engineered          55458         181440           30.565476
+      motor_current_rolling_mean_3h   engineered          55029         181440           30.329034
+               flow_rolling_mean_3h   engineered          54618         181440           30.102513
+                rpm_rolling_mean_3h   engineered          54599         181440           30.092041
+          vibration_rolling_mean_3h   engineered          54549         181440           30.064484
+bearing_temperature_rolling_mean_3h   engineered          53898         181440           29.705688
+ambient_temperature_rolling_mean_3h   engineered          53417         181440           29.440586
+           humidity_rolling_mean_3h   engineered          52580         181440           28.979277
+ energy_consumption_rolling_mean_3h   engineered          52375         181440           28.866292
+           pressure_rolling_mean_1h   engineered          20909         181440           11.523920
+            pressure_rolling_std_1h   engineered          20909         181440           11.523920
+    suction_pressure_rolling_std_1h   engineered          20856         181440           11.494709
+   suction_pressure_rolling_mean_1h   engineered          20856         181440           11.494709
+   motor_temperature_rolling_std_1h   engineered          20772         181440           11.448413
+  motor_temperature_rolling_mean_1h   engineered          20772         181440           11.448413
+       motor_current_rolling_std_1h   engineered          20695         181440           11.405974
+      motor_current_rolling_mean_1h   engineered          20695         181440           11.405974
+                rpm_rolling_mean_1h   engineered          20523         181440           11.311177
+
+INTERPRETATION NOTES
+---------------------------------------------------------------------------
+1. A false-negative row is a missed positive prediction window.
+2. Consecutive positive windows may overlap because the target uses a 24-hour prediction horizon.
+3. Error clusters are not confirmed physical failure events.
+4. The threshold was loaded from the existing training artifact.
+5. The test threshold was not changed or tuned.
+6. Results are based on the supplied synthetic dataset and do not establish real-world industrial generalisation.

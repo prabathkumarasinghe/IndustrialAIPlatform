@@ -1,32 +1,50 @@
 from typing import Any
 
-import numpy as np
-
 
 def get_failure_probability(
     model: Any,
-    features: np.ndarray,
+    features: Any,
 ) -> float:
-    if hasattr(model, "predict_proba"):
-        probabilities = model.predict_proba(features)[0]
+    """Return the predicted probability of failure (class 1)."""
 
-        classes = list(
-            getattr(model, "classes_", range(len(probabilities)))
+    if not hasattr(model, "predict_proba"):
+        raise TypeError(
+            "Failure model must support predict_proba()."
         )
 
-        if 1 in classes:
-            index = classes.index(1)
-            return float(probabilities[index])
+    probabilities = model.predict_proba(features)[0]
+    classes = list(model.classes_)
 
-        return float(probabilities[-1])
+    if 1 not in classes:
+        raise ValueError(
+            f"Failure class 1 not found. Model classes: {classes}"
+        )
 
-    prediction = model.predict(features)[0]
-    return float(prediction)
+    index = classes.index(1)
+    probability = float(probabilities[index])
+
+    if not 0.0 <= probability <= 1.0:
+        raise ValueError(
+            f"Invalid failure probability: {probability}"
+        )
+
+    return probability
 
 
 def get_prediction_confidence(
     failure_probability: float,
 ) -> float:
+    """
+    Return a probability-based certainty heuristic.
+
+    This is not calibrated model confidence.
+    """
+
+    if not 0.0 <= failure_probability <= 1.0:
+        raise ValueError(
+            "Failure probability must be between 0 and 1."
+        )
+
     return max(
         failure_probability,
         1.0 - failure_probability,
@@ -35,20 +53,23 @@ def get_prediction_confidence(
 
 def detect_anomaly(
     model: Any,
-    features: np.ndarray,
+    features: Any,
 ) -> tuple[bool, float | None]:
-    prediction = model.predict(features)[0]
+    """
+    Run Isolation Forest anomaly detection.
 
-    # IsolationForest usually returns:
-    # -1 = anomaly
-    #  1 = normal
+    Isolation Forest:
+        -1 = anomaly
+         1 = normal
+
+    A lower decision_function score indicates more anomalous behaviour.
+    """
+
+    prediction = model.predict(features)[0]
     detected = int(prediction) == -1
 
-    score: float | None = None
-
+    score = None
     if hasattr(model, "decision_function"):
-        score = float(
-            model.decision_function(features)[0]
-        )
+        score = float(model.decision_function(features)[0])
 
     return detected, score

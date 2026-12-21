@@ -1,0 +1,241 @@
+{
+    "experiment": "D - Random Forest vs Gradient Boosting",
+    "dataset": "C:\\Users\\pk\\Desktop\\1.AI-MSc\\Commercial Projects\\IndustrialAIPlatform\\src\\IndustrialAI.AIService\\data\\telemetry\\m101_sensor_telemetry.csv",
+    "target": "failure_within_24h",
+    "prediction_horizon": "24 hours",
+    "feature_count": 132,
+    "feature_columns": [
+        "bearing_temperature",
+        "motor_temperature",
+        "vibration",
+        "pressure",
+        "flow",
+        "rpm",
+        "humidity",
+        "motor_current",
+        "energy_consumption",
+        "ambient_temperature",
+        "suction_pressure",
+        "bearing_temperature_rolling_mean_1h",
+        "bearing_temperature_rolling_std_1h",
+        "bearing_temperature_rolling_mean_3h",
+        "bearing_temperature_change_1h",
+        "bearing_temperature_trend_3h",
+        "motor_temperature_rolling_mean_1h",
+        "motor_temperature_rolling_std_1h",
+        "motor_temperature_rolling_mean_3h",
+        "motor_temperature_change_1h",
+        "motor_temperature_trend_3h",
+        "vibration_rolling_mean_1h",
+        "vibration_rolling_std_1h",
+        "vibration_rolling_mean_3h",
+        "vibration_change_1h",
+        "vibration_trend_3h",
+        "pressure_rolling_mean_1h",
+        "pressure_rolling_std_1h",
+        "pressure_rolling_mean_3h",
+        "pressure_change_1h",
+        "pressure_trend_3h",
+        "flow_rolling_mean_1h",
+        "flow_rolling_std_1h",
+        "flow_rolling_mean_3h",
+        "flow_change_1h",
+        "flow_trend_3h",
+        "rpm_rolling_mean_1h",
+        "rpm_rolling_std_1h",
+        "rpm_rolling_mean_3h",
+        "rpm_change_1h",
+        "rpm_trend_3h",
+        "humidity_rolling_mean_1h",
+        "humidity_rolling_std_1h",
+        "humidity_rolling_mean_3h",
+        "humidity_change_1h",
+        "humidity_trend_3h",
+        "motor_current_rolling_mean_1h",
+        "motor_current_rolling_std_1h",
+        "motor_current_rolling_mean_3h",
+        "motor_current_change_1h",
+        "motor_current_trend_3h",
+        "energy_consumption_rolling_mean_1h",
+        "energy_consumption_rolling_std_1h",
+        "energy_consumption_rolling_mean_3h",
+        "energy_consumption_change_1h",
+        "energy_consumption_trend_3h",
+        "ambient_temperature_rolling_mean_1h",
+        "ambient_temperature_rolling_std_1h",
+        "ambient_temperature_rolling_mean_3h",
+        "ambient_temperature_change_1h",
+        "ambient_temperature_trend_3h",
+        "suction_pressure_rolling_mean_1h",
+        "suction_pressure_rolling_std_1h",
+        "suction_pressure_rolling_mean_3h",
+        "suction_pressure_change_1h",
+        "suction_pressure_trend_3h",
+        "bearing_temperature_is_missing",
+        "motor_temperature_is_missing",
+        "vibration_is_missing",
+        "pressure_is_missing",
+        "flow_is_missing",
+        "rpm_is_missing",
+        "humidity_is_missing",
+        "motor_current_is_missing",
+        "energy_consumption_is_missing",
+        "ambient_temperature_is_missing",
+        "suction_pressure_is_missing",
+        "bearing_temperature_rolling_mean_1h_is_missing",
+        "bearing_temperature_rolling_std_1h_is_missing",
+        "bearing_temperature_rolling_mean_3h_is_missing",
+        "bearing_temperature_change_1h_is_missing",
+        "bearing_temperature_trend_3h_is_missing",
+        "motor_temperature_rolling_mean_1h_is_missing",
+        "motor_temperature_rolling_std_1h_is_missing",
+        "motor_temperature_rolling_mean_3h_is_missing",
+        "motor_temperature_change_1h_is_missing",
+        "motor_temperature_trend_3h_is_missing",
+        "vibration_rolling_mean_1h_is_missing",
+        "vibration_rolling_std_1h_is_missing",
+        "vibration_rolling_mean_3h_is_missing",
+        "vibration_change_1h_is_missing",
+        "vibration_trend_3h_is_missing",
+        "pressure_rolling_mean_1h_is_missing",
+        "pressure_rolling_std_1h_is_missing",
+        "pressure_rolling_mean_3h_is_missing",
+        "pressure_change_1h_is_missing",
+        "pressure_trend_3h_is_missing",
+        "flow_rolling_mean_1h_is_missing",
+        "flow_rolling_std_1h_is_missing",
+        "flow_rolling_mean_3h_is_missing",
+        "flow_change_1h_is_missing",
+        "flow_trend_3h_is_missing",
+        "rpm_rolling_mean_1h_is_missing",
+        "rpm_rolling_std_1h_is_missing",
+        "rpm_rolling_mean_3h_is_missing",
+        "rpm_change_1h_is_missing",
+        "rpm_trend_3h_is_missing",
+        "humidity_rolling_mean_1h_is_missing",
+        "humidity_rolling_std_1h_is_missing",
+        "humidity_rolling_mean_3h_is_missing",
+        "humidity_change_1h_is_missing",
+        "humidity_trend_3h_is_missing",
+        "motor_current_rolling_mean_1h_is_missing",
+        "motor_current_rolling_std_1h_is_missing",
+        "motor_current_rolling_mean_3h_is_missing",
+        "motor_current_change_1h_is_missing",
+        "motor_current_trend_3h_is_missing",
+        "energy_consumption_rolling_mean_1h_is_missing",
+        "energy_consumption_rolling_std_1h_is_missing",
+        "energy_consumption_rolling_mean_3h_is_missing",
+        "energy_consumption_change_1h_is_missing",
+        "energy_consumption_trend_3h_is_missing",
+        "ambient_temperature_rolling_mean_1h_is_missing",
+        "ambient_temperature_rolling_std_1h_is_missing",
+        "ambient_temperature_rolling_mean_3h_is_missing",
+        "ambient_temperature_change_1h_is_missing",
+        "ambient_temperature_trend_3h_is_missing",
+        "suction_pressure_rolling_mean_1h_is_missing",
+        "suction_pressure_rolling_std_1h_is_missing",
+        "suction_pressure_rolling_mean_3h_is_missing",
+        "suction_pressure_change_1h_is_missing",
+        "suction_pressure_trend_3h_is_missing"
+    ],
+    "partial_windows": true,
+    "missingness_indicators": true,
+    "split": {
+        "train_end": "2026-05-05 23:55:00",
+        "validation_start": "2026-05-07 00:00:00",
+        "validation_end": "2026-06-16 23:55:00",
+        "test_start": "2026-06-18 00:00:00",
+        "purge_gap_hours": 24
+    },
+    "selection_metric": "validation PR-AUC",
+    "threshold_selection": "validation F1",
+    "selected_model": "Random Forest",
+    "models": {
+        "Random Forest": {
+            "validation": {
+                "pr_auc": 0.9967549328556161,
+                "precision": 0.9696969696969697,
+                "recall": 0.9965397923875432,
+                "f1": 0.9829351535836177,
+                "threshold": 0.4893090987176017,
+                "confusion_matrix": [
+                    [
+                        34828,
+                        18
+                    ],
+                    [
+                        2,
+                        576
+                    ]
+                ],
+                "false_positives": 18,
+                "false_negatives": 2
+            },
+            "test": {
+                "pr_auc": 0.9984723420989927,
+                "precision": 0.9804964539007093,
+                "recall": 0.9567474048442907,
+                "f1": 0.968476357267951,
+                "threshold": 0.4893090987176017,
+                "confusion_matrix": [
+                    [
+                        35699,
+                        11
+                    ],
+                    [
+                        25,
+                        553
+                    ]
+                ],
+                "false_positives": 11,
+                "false_negatives": 25
+            }
+        },
+        "Gradient Boosting": {
+            "validation": {
+                "pr_auc": 0.995087574534385,
+                "precision": 0.966044142614601,
+                "recall": 0.9844290657439446,
+                "f1": 0.9751499571550986,
+                "threshold": 0.9652704791329485,
+                "confusion_matrix": [
+                    [
+                        34826,
+                        20
+                    ],
+                    [
+                        9,
+                        569
+                    ]
+                ],
+                "false_positives": 20,
+                "false_negatives": 9
+            },
+            "test": {
+                "pr_auc": 0.9934941058567894,
+                "precision": 0.9625668449197861,
+                "recall": 0.9342560553633218,
+                "f1": 0.9482001755926251,
+                "threshold": 0.9652704791329485,
+                "confusion_matrix": [
+                    [
+                        35689,
+                        21
+                    ],
+                    [
+                        38,
+                        540
+                    ]
+                ],
+                "false_positives": 21,
+                "false_negatives": 38
+            }
+        }
+    },
+    "notes": [
+        "Both models use the same 132 input features and chronological splits.",
+        "Gradient Boosting uses balanced sample weights calculated from training labels.",
+        "Test metrics are reported for comparison and are not used for model selection.",
+        "The dataset is synthetic; results do not establish real-world industrial performance."
+    ]
+}

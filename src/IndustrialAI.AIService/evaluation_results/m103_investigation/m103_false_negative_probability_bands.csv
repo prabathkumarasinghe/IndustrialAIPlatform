@@ -1,0 +1,8 @@
+failure_probability,count
+0.00-0.10,1
+0.10-0.20,1
+0.20-0.30,6
+0.30-0.40,15
+0.40-0.50,10
+0.50-threshold,1
+Above threshold,0

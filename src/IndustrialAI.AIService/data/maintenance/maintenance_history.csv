@@ -1,0 +1,19 @@
+maintenance_id,machine_id,maintenance_date,maintenance_type,description,status
+MNT-M-101-001-I,M-101,2026-02-09,Condition Inspection,Elevated bearing degradation indicators; planned intervention,Completed
+MNT-M-101-001-C,M-101,2026-02-12,Corrective Maintenance,Simulated bearing degradation repair and return to service,Completed
+MNT-M-101-002-I,M-101,2026-03-27,Condition Inspection,Elevated bearing degradation indicators; planned intervention,Completed
+MNT-M-101-002-C,M-101,2026-03-30,Corrective Maintenance,Simulated bearing degradation repair and return to service,Completed
+MNT-M-101-003-I,M-101,2026-05-24,Condition Inspection,Elevated bearing degradation indicators; planned intervention,Completed
+MNT-M-101-003-C,M-101,2026-05-28,Corrective Maintenance,Simulated bearing degradation repair and return to service,Completed
+MNT-M-101-004-I,M-101,2026-07-05,Condition Inspection,Elevated bearing degradation indicators; planned intervention,Completed
+MNT-M-101-004-C,M-101,2026-07-09,Corrective Maintenance,Simulated bearing degradation repair and return to service,Completed
+MNT-M-102-001,M-102,2026-03-10,Routine Inspection,Routine inspection; operating condition normal,Completed
+MNT-M-102-002,M-102,2026-06-10,Lubrication,Scheduled preventive lubrication,Completed
+MNT-M-103-001-I,M-103,2026-02-09,Condition Inspection,Elevated coupling misalignment indicators; planned intervention,Completed
+MNT-M-103-001-C,M-103,2026-02-12,Corrective Maintenance,Simulated coupling misalignment repair and return to service,Completed
+MNT-M-103-002-I,M-103,2026-03-27,Condition Inspection,Elevated coupling misalignment indicators; planned intervention,Completed
+MNT-M-103-002-C,M-103,2026-03-30,Corrective Maintenance,Simulated coupling misalignment repair and return to service,Completed
+MNT-M-103-003-I,M-103,2026-05-24,Condition Inspection,Elevated coupling misalignment indicators; planned intervention,Completed
+MNT-M-103-003-C,M-103,2026-05-28,Corrective Maintenance,Simulated coupling misalignment repair and return to service,Completed
+MNT-M-103-004-I,M-103,2026-07-05,Condition Inspection,Elevated coupling misalignment indicators; planned intervention,Completed
+MNT-M-103-004-C,M-103,2026-07-09,Corrective Maintenance,Simulated coupling misalignment repair and return to service,Completed

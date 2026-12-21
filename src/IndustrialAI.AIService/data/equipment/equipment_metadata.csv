@@ -1,0 +1,4 @@
+machine_id,machine_name,machine_type,criticality,manufacturer,installation_date,primary_failure_mode,sampling_interval,data_source,scenario
+M-101,Cooling Water Centrifugal Pump 101,Centrifugal Pump,High,Simulated Manufacturer,2024-01-01,Bearing Degradation,5min,Synthetic Sensor Telemetry,bearing_degradation
+M-102,Cooling Water Centrifugal Pump 102,Centrifugal Pump,Medium,Simulated Manufacturer,2024-02-01,None simulated,5min,Synthetic Sensor Telemetry,normal
+M-103,Cooling Water Centrifugal Pump 103,Centrifugal Pump,High,Simulated Manufacturer,2024-03-01,Coupling Misalignment,5min,Synthetic Sensor Telemetry,coupling_misalignment

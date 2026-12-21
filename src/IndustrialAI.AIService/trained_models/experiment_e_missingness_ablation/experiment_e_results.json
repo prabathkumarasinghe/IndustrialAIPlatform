@@ -1,0 +1,114 @@
+{
+    "experiment": "E - Missingness Indicator Ablation",
+    "purpose": "Isolate the contribution of missingness indicators.",
+    "target": "failure_within_24h",
+    "prediction_horizon": "24 hours",
+    "feature_engineering": "partial rolling windows enabled",
+    "split": {
+        "train_end": "2026-05-05 23:55:00",
+        "validation_start": "2026-05-07 00:00:00",
+        "validation_end": "2026-06-16 23:55:00",
+        "test_start": "2026-06-18 00:00:00",
+        "purge_gap_hours": 24
+    },
+    "model": {
+        "algorithm": "RandomForestClassifier",
+        "n_estimators": 200,
+        "class_weight": "balanced_subsample",
+        "max_features": "sqrt",
+        "min_samples_leaf": 2,
+        "random_state": 42
+    },
+    "threshold_selection": "F1 maximised on validation only",
+    "results": {
+        "66_features_without_indicators": {
+            "feature_count": 66,
+            "validation": {
+                "pr_auc": 0.9967048143059822,
+                "precision": 0.9679595278246206,
+                "recall": 0.9930795847750865,
+                "f1": 0.9803586678052946,
+                "threshold": 0.4798414754087441,
+                "confusion_matrix": [
+                    [
+                        34827,
+                        19
+                    ],
+                    [
+                        4,
+                        574
+                    ]
+                ],
+                "false_positives": 19,
+                "false_negatives": 4
+            },
+            "test": {
+                "pr_auc": 0.9983073838145946,
+                "precision": 0.9753086419753086,
+                "recall": 0.9567474048442907,
+                "f1": 0.965938864628821,
+                "threshold": 0.4798414754087441,
+                "confusion_matrix": [
+                    [
+                        35696,
+                        14
+                    ],
+                    [
+                        25,
+                        553
+                    ]
+                ],
+                "false_positives": 14,
+                "false_negatives": 25
+            }
+        },
+        "132_features_with_indicators": {
+            "feature_count": 132,
+            "validation": {
+                "pr_auc": 0.9967549328556161,
+                "precision": 0.9696969696969697,
+                "recall": 0.9965397923875432,
+                "f1": 0.9829351535836177,
+                "threshold": 0.4893090987176017,
+                "confusion_matrix": [
+                    [
+                        34828,
+                        18
+                    ],
+                    [
+                        2,
+                        576
+                    ]
+                ],
+                "false_positives": 18,
+                "false_negatives": 2
+            },
+            "test": {
+                "pr_auc": 0.9984723420989927,
+                "precision": 0.9804964539007093,
+                "recall": 0.9567474048442907,
+                "f1": 0.968476357267951,
+                "threshold": 0.4893090987176017,
+                "confusion_matrix": [
+                    [
+                        35699,
+                        11
+                    ],
+                    [
+                        25,
+                        553
+                    ]
+                ],
+                "false_positives": 11,
+                "false_negatives": 25
+            }
+        }
+    },
+    "notes": [
+        "Only the feature representation changes between configurations.",
+        "Both configurations use identical chronological rows and model settings.",
+        "The test set is not used for model or threshold selection.",
+        "The dataset is synthetic; results do not establish real-world performance.",
+        "All three simulated machines occur in each chronological partition."
+    ]
+}

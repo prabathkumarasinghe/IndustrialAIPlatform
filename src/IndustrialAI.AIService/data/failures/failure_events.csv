@@ -1,0 +1,9 @@
+failure_id,machine_id,failure_date,failure_type,root_cause,downtime_hours,data_source
+FAIL-M-101-001,M-101,2026-02-12 00:00:00,Bearing Failure,Simulated progressive drive-end bearing degradation,3,Synthetic Failure Event
+FAIL-M-101-002,M-101,2026-03-30 04:45:00,Bearing Failure,Simulated progressive drive-end bearing degradation,3,Synthetic Failure Event
+FAIL-M-101-003,M-101,2026-05-27 23:55:00,Bearing Failure,Simulated progressive drive-end bearing degradation,3,Synthetic Failure Event
+FAIL-M-101-004,M-101,2026-07-08 23:55:00,Bearing Failure,Simulated progressive drive-end bearing degradation,3,Synthetic Failure Event
+FAIL-M-103-001,M-103,2026-02-12 00:00:00,Coupling Misalignment Failure,Simulated progressive coupling misalignment,2,Synthetic Failure Event
+FAIL-M-103-002,M-103,2026-03-30 04:45:00,Coupling Misalignment Failure,Simulated progressive coupling misalignment,2,Synthetic Failure Event
+FAIL-M-103-003,M-103,2026-05-27 23:55:00,Coupling Misalignment Failure,Simulated progressive coupling misalignment,2,Synthetic Failure Event
+FAIL-M-103-004,M-103,2026-07-08 23:55:00,Coupling Misalignment Failure,Simulated progressive coupling misalignment,2,Synthetic Failure Event
